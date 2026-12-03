@@ -76,10 +76,22 @@ function fastLagged(seriesName, dateStr, lagMonths) {
     return ans >= 0 ? c[ans] : null;
 }
 
-function scoreAll(dates, lagOverrides) {
+// windows: z-score look-back per metric in DATA POINTS (0 = all history up to that date, the tool's default).
+// CAPE / P/IE / VIX are monthly (360 = 30 years); equity allocation is quarterly (120 = 30 years).
+function statsFor(windows) {
+    const w = Object.assign({ alloc: 0, cape: 0, pie: 0, vix: CONFIG.STRATEGY.VIX_ROLLING_MONTHS }, windows || {});
+    return {
+        alloc: DataStore.buildRollingStatsLookup('equityAlloc', w.alloc),
+        cape: DataStore.buildRollingStatsLookup('cape', w.cape),
+        pie: DataStore.buildRollingStatsLookup('pie', w.pie),
+        vixRolling: DataStore.buildRollingStatsLookup('vix', w.vix),
+    };
+}
+
+function scoreAll(dates, lagOverrides, windows) {
     const saved = { ...CONFIG.PUB_LAG };
     Object.assign(CONFIG.PUB_LAG, lagOverrides || {});
-    Strategy._backtestStats = null;
+    Strategy._backtestStats = windows ? statsFor(windows) : null;
     const out = dates.map(d => { const r = Strategy.computeLaggedScore(d); return { score: r.score, count: r.count, trend: r.context.trend }; });
     Object.assign(CONFIG.PUB_LAG, saved);
     Strategy._backtestStats = null;
@@ -110,9 +122,13 @@ function scoreAll(dates, lagOverrides) {
     // Z.1 household data for a quarter (dated at the quarter's first day) is
     // published ~2.5 months after quarter END, i.e. ~5.5 months after its date.
     const strict = scoreAll(dates, { EQUITY_ALLOC: 6 });
+    // research variants: 30-year (360-month) z-score look-back for the valuation metrics
+    const val30 = scoreAll(dates, null, { cape: 360, pie: 360 });
+    const val30a = scoreAll(dates, null, { cape: 360, pie: 360, alloc: 120 });
 
-    const lines = ['date,sp,ma200,score,trend,count,score_strict'];
-    dates.forEach((d, i) => lines.push([d, sp[i].value, sp[i].ma200.toFixed(4), tool[i].score, tool[i].trend ?? '', tool[i].count, strict[i].score].join(',')));
+    const lines = ['date,sp,ma200,score,trend,count,score_strict,score_val30,score_val30a'];
+    dates.forEach((d, i) => lines.push([d, sp[i].value, sp[i].ma200.toFixed(4), tool[i].score, tool[i].trend ?? '', tool[i].count,
+        strict[i].score, val30[i].score, val30a[i].score].join(',')));
     fs.writeFileSync(path.join(OUT, 'signals.csv'), lines.join('\n') + '\n');
 
     const aux = {
@@ -124,5 +140,10 @@ function scoreAll(dates, lagOverrides) {
     };
     fs.writeFileSync(path.join(OUT, 'aux.json'), JSON.stringify(aux));
     const last = dates.length - 1;
-    console.log(`wrote ${dates.length} days ${dates[0]} -> ${dates[last]}; latest score ${tool[last].score} (strict ${strict[last].score}), trend ${tool[last].trend}`);
+    console.log(`wrote ${dates.length} days ${dates[0]} -> ${dates[last]}; latest score ${tool[last].score} (strict ${strict[last].score}, val30 ${val30[last].score}, val30a ${val30a[last].score}), trend ${tool[last].trend}`);
+    for (const [name, w] of [['all history', {}], ['30-year', { cape: 360, pie: 360, alloc: 120 }]]) {
+        const st = statsFor(w), m = dates[last].substring(0, 7);
+        const z = (k, s) => { const x = DataStore.getLatestConfirmed(s); const keys = Object.keys(st[k]).sort(); const q = st[k][x.date.substring(0, 7)] || st[k][keys[keys.length - 1]]; return q ? `${s} ${x.value.toFixed(2)} mean ${q.mean.toFixed(2)} z ${((x.value - q.mean) / q.stddev).toFixed(2)}` : `${s} n/a`; };
+        console.log(`  ${name}: ${z('cape', 'cape')} | ${z('pie', 'pie')} | ${z('alloc', 'equityAlloc')}`);
+    }
 })().catch(e => { console.error('EXPORT FAILED:', e.message); process.exit(1); });

@@ -87,6 +87,7 @@ def build_panel():
         "ret_spx": ret_spx, "ret_bond": ret_bond, "ret_cash": ret_cash,
         "ff": dff.shift(1), "vix": vix, "vix_real": vix_real,
         "score": sig["score"], "score_strict": sig["score_strict"], "trend": sig["trend"],
+        "score_val30": sig.get("score_val30"), "score_val30a": sig.get("score_val30a"),
         "infl": infl,
     })
     panel.attrs["vix_proxy_beta"] = beta.tolist()
