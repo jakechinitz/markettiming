@@ -1,0 +1,6 @@
+{
+  "name": "markettiming-backtest",
+  "private": true,
+  "description": "Exports the dashboard's lag-aware signal history for the Python backtest engine",
+  "dependencies": { "xlsx": "0.18.5" }
+}
