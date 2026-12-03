@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 
 from market import lev_returns
-from engine import REGIMES, Config, plan, bond_ok_series
+from engine import REGIMES, Config, plan, bond_ok_series, fed_hiking
 
 WINDOWS = {"1962-89": ("1962-02-01", "1989-12-31"), "1990-08": ("1990-01-01", "2008-12-31"), "2009-26": ("2009-01-01", None)}
 
@@ -36,6 +36,8 @@ def held_regime(panel, cfg):
     bok = bond_ok_series(panel) if cfg.bond_filter else np.ones(len(panel), dtype=bool)
     if cfg.infl_cap > 0:
         bok = bok & ~(panel["infl"].fillna(0).values > cfg.infl_cap)
+    if cfg.fed_hike > 0:
+        bok = bok & ~fed_hiking(panel, cfg.fed_hike)
     held = np.empty(len(panel), dtype=np.int8)
     held_bok = np.empty(len(panel), dtype=bool)
     cur, cur_b = reg0, bok[0]

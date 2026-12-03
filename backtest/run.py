@@ -38,6 +38,8 @@ def main(argv=None):
     ap.add_argument("--regime-mode", default="tool", choices=["tool", "gated", "trend", "static"])
     ap.add_argument("--check", default="M", choices=["M", "W", "D"], help="how often a regime change can trade (default month-end)")
     ap.add_argument("--infl-cap", type=float, default=0.0, help="use T-bills instead of bonds while known CPI inflation > this (e.g. 0.04)")
+    ap.add_argument("--fed-hike", type=int, default=0, metavar="DAYS",
+                    help="use T-bills instead of bonds while fed funds rose >0.25pp over this many trading days (e.g. 126)")
     ap.add_argument("--puts", default="none", choices=["none", "trigger", "always", "riskon"])
     ap.add_argument("--put-otm", type=float, default=0.20)
     ap.add_argument("--put-tenor", type=int, default=182, help="days to expiry at purchase")
@@ -61,7 +63,7 @@ def main(argv=None):
     puts = PutRule(mode=a.puts, otm=a.put_otm, tenor_days=a.put_tenor, cover=a.put_cover,
                    budget=(a.put_budget if a.put_budget is not None else (0.0 if a.put_cover > 0 else 0.03)), exit=a.put_exit,
                    threshold=a.put_threshold, iv_mult=a.iv_mult)
-    cfg = Config(weights=w, puts=puts, regime_mode=a.regime_mode, check=a.check, infl_cap=a.infl_cap,
+    cfg = Config(weights=w, puts=puts, regime_mode=a.regime_mode, check=a.check, infl_cap=a.infl_cap, fed_hike=a.fed_hike,
                  cost_bps=a.cost_bps, start=a.start, end=a.end)
 
     p = build_panel()

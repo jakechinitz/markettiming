@@ -78,6 +78,7 @@ class Config:
     fast_exit_only: bool = False        # between month-ends only allow moves to a MORE defensive regime
     bond_filter: bool = False           # hold T-bills instead of bonds while bonds are below their own 200d MA
     infl_cap: float = 0.0               # >0: hold T-bills instead of bonds while known CPI inflation exceeds this
+    fed_hike: int = 0                   # >0: hold T-bills instead of bonds while fed funds are >0.25pp above their level this many trading days ago
     exec_lag: int = 1                   # trading days between decision and trade
     cost_bps: float = 5.0               # per unit of turnover
     leverage: float = 3.0
@@ -138,6 +139,12 @@ def bond_ok_series(panel):
     return (idx >= idx.rolling(200, min_periods=200).mean()).fillna(True).values
 
 
+def fed_hiking(panel, lookback):
+    """True while the (real-time) fed funds rate is more than 0.25pp above its level `lookback` trading days ago."""
+    ff = panel["ff"].ffill()
+    return ((ff - ff.shift(lookback)) > 0.0025).fillna(False).values
+
+
 def plan(panel, cfg):
     """Decisions by day: plan[i] = regime to trade into after day i's close, or -1.
     Month-ends always rebalance to target; other check dates trade only on a regime change."""
@@ -172,7 +179,9 @@ def run(panel, cfg):
     bond_ok = bond_ok_series(p) if cfg.bond_filter else np.ones(n, dtype=bool)
     if cfg.infl_cap > 0:
         bond_ok = bond_ok & ~(p["infl"].fillna(0).values > cfg.infl_cap)
-    bond_ok = bond_ok.tolist() if (cfg.bond_filter or cfg.infl_cap > 0) else None
+    if cfg.fed_hike > 0:
+        bond_ok = bond_ok & ~fed_hiking(p, cfg.fed_hike)
+    bond_ok = bond_ok.tolist() if (cfg.bond_filter or cfg.infl_cap > 0 or cfg.fed_hike > 0) else None
     days = (idx - idx[0]).days.values.tolist()
     W = [tuple(cfg.weights[k]) for k in REGIMES]
     for w in W:
