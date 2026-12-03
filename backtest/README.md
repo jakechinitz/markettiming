@@ -1,0 +1,72 @@
+# Leveraged timing backtest
+
+Backtests the dashboard's timing signal driving a book of **S&P 500, 3x daily-reset S&P (UPRO-style), 10-year
+Treasuries, T-bills, and optional S&P puts**, and searches for the Pareto-best allocation under a hard cap of
+**60% of the book in 3x**.
+
+Results: **[report/REPORT.md](report/REPORT.md)**.
+
+## Setup (once, on your PC)
+
+Needs Node 18+ and Python 3.9+.
+
+```bash
+cd backtest
+npm install                                # SheetJS, to read Shiller's spreadsheet
+pip install numpy pandas matplotlib
+node export_signals.js                     # dashboard signal history -> data/signals.csv, data/aux.json  (~20 s)
+python fetch_data.py                       # market history (Yahoo)  -> data/yahoo_*.csv              (~30 s)
+```
+
+Re-run those two each month to bring the data up to date. `data/` is git-ignored.
+
+## Use
+
+```bash
+python market.py                           # build the panel + validate simulated 3x / bonds vs UPRO, SSO, IEF, VFITX
+python run.py --on 1,0,0,0 --off 0,0,1,0   # one policy: weights are SPY,3X,BOND,CASH
+python run.py --on .6,.4,0,0 --off 0,0,1,0 --puts riskon --put-otm .2 --put-cover .5 --plot out
+python run.py --help                       # every option (put rules, inflation switch, daily checks, dates, stress)
+python study.py                            # regenerate the whole study -> report/  (~1 min on 4 cores)
+```
+
+`run.py` also prints the regime the latest data implies and the target book at the next month-end.
+
+## How it works
+
+| File | Role |
+|---|---|
+| `export_signals.js` | Loads the dashboard's own `config.js`, `data.js` and `strategy.js` in Node and exports the **lag-aware composite score** (`Strategy.computeLaggedScore`) for every trading day since 1950. The signal is not re-implemented, so the backtest uses exactly what the live tool computes. FRED series come from the dashboard's pre-fetched files. |
+| `fetch_data.py` | S&P total return (^SP500TR), 10y yield (^TNX), 3-month bill (^IRX), VIX term structure, and real funds used only for validation. |
+| `market.py` | Builds daily returns. **3x** = 3×S&P − 2×(fed funds + 0.75%) − 0.91% fee, reset daily; it tracks real UPRO within 0.2%/yr since 2009. **Bonds** = 10y constant-maturity Treasury total return rebuilt from the yield. Pre-1988 S&P total return adds Shiller dividends. |
+| `engine.py` | Exact daily engine. The regime (bull / cautious / defensive / crisis, same rules as the dashboard) is decided at the month-end close and traded the next day. It charges 5 bp per unit of turnover and models put purchases, marking, expiry and rolls. |
+| `search.py` | Vectorised search over regime→allocation maps, used to trace the frontier. |
+| `study.py` | Validation, frontier, out-of-sample test, stress tests, charts and the report. |
+
+**Put pricing.** Black-Scholes with an implied-vol surface:
+- Term structure fitted to the real VIX/VIX3M/VIX6M 2008–2026 (2.3 vol-pt error).
+- Skew fitted to 1,086 live SPY put quotes.
+- Rebuilds Cboe's PPUT protective-put index at 7.3%/yr vs 7.9% real (1986–2026), so it is slightly pessimistic for a put buyer.
+- Before 1990, VIX is replaced by a realized-vol proxy.
+- Not validated for strikes more than ~25% out of the money.
+
+## Headline findings (details and caveats in the report)
+
+1. **Shape of the optimum.**
+   - At every risk level: hold equities when the dashboard is bull/cautious, adding 3x as the risk budget grows.
+   - Hold **100% intermediate Treasuries** when it is defensive/crisis.
+   - Four-regime maps don't beat this two-level map.
+2. **Timing beats static exposure out of sample.**
+   - Books chosen on 1962–1999 beat equally-risky static mixes by 2–6 pts/yr over 2000–2026, with smaller drawdowns.
+3. **The dashboard composite vs the plain 200-day rule.**
+   - The composite adds roughly 0.4–0.6%/yr over the 200-day rule.
+   - The 200-day rule is the honest floor, because the composite was designed with hindsight.
+4. **Monthly decisions beat daily ones.**
+   - Daily checks cut the worst day but whipsaw away 1.5–3%/yr.
+   - Holding less 3x buys the same drawdown more cheaply.
+5. **Puts are insurance, not alpha.**
+   - The only real job puts do is cover the one-day gap that monthly timing can't see. At the 60% cap, a 1987 repeat is about −42% in a day, or about −15% with full put cover.
+   - At fair prices they cost about what cutting 3x does. If option prices run 25% richer, cutting 3x is clearly better.
+6. **Inflation switch (`--infl-cap .04`).**
+   - Holds T-bills instead of bonds while CPI is above 4%.
+   - Costs about 0.4%/yr long-run and cuts 2022-type (stocks and bonds down together) drawdowns by 4–6 pts.
