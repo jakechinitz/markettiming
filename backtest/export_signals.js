@@ -40,11 +40,15 @@ async function get(url, tries = 4) {
     throw new Error(`${url}: ${last.message}`);
 }
 
-// FRED: dashboard's pre-fetched CSV first, FRED itself as fallback.
+// FRED: dashboard's pre-fetched CSV first, then a local copy from nowcast_data.py, then FRED itself.
 DataStore.fetchFred = async function (seriesId, startDate) {
     let csv;
+    const local = path.join(OUT, `fred_${seriesId}.csv`);
     try { csv = await (await get(`${SITE}/data/fred/${seriesId}.csv`, 2)).text(); }
-    catch (e) { csv = await (await get(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${seriesId}`)).text(); }
+    catch (e) {
+        if (fs.existsSync(local)) csv = fs.readFileSync(local, 'utf8');
+        else csv = await (await get(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${seriesId}`, 6)).text();
+    }
     const data = this._parseFredCsv(csv, seriesId);
     return startDate ? data.filter(d => d.date >= startDate) : data;
 };

@@ -78,7 +78,9 @@ def build_panel():
 
     # CPI year-over-year inflation as an investor would have known it (2-month publication lag)
     cpi = pd.Series({pd.Timestamp(d): v for d, v in aux.get("cpi", [])}).sort_index()
-    infl = (cpi / cpi.shift(12) - 1)
+    cpi = cpi.asfreq("MS")                                   # one row per month: a missing print (Oct 2025) becomes NaN
+    cpi = np.exp(np.log(cpi).interpolate(limit_area="inside"))   # ...and is filled log-linearly
+    infl = (cpi / cpi.shift(12) - 1)                         # year-over-year by DATE, not by row
     infl.index = infl.index + pd.DateOffset(months=2)
     infl = infl.reindex(idx, method="ffill")
 

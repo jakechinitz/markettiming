@@ -236,7 +236,8 @@ def main():
                 add(row(f"{k} | puts 20%OTM 6m cover {cov} iv x1.25", f"{k.split('  ')[0]} + gap puts, cover {cov}, IV +25% stress"))
     cost = {k: res[f"{k} | puts 20%OTM 6m cover 0.5 iv x1.0"][0]["put_cost_py"] for k in ladder if ladder[k][1] > 0}
     add("\n- **Inflation switch**: costs ~0.4%/yr over 1962–2026 but cut 2022-type drawdowns (stocks and bonds falling together) "
-        f"by 4–6 points; nearly free since 2000. Known CPI inflation today: **{pct(last['infl'])}**, so it would be active now.")
+        f"by 4–6 points; nearly free since 2000. Known CPI inflation today: **{pct(last['infl'])}**, so it is "
+        f"{'active (hold T-bills)' if last['infl'] > 0.04 else 'not active (hold Treasuries)'} right now.")
     add("- **Gap puts** (20% out-of-the-money, 6-month, held while risk-on, on 0.5–1× the book's S&P-equivalent exposure, "
         f"held to expiry) cost ~{pct(min(cost.values()))}–{pct(max(cost.values()))} of the book per year at cover 0.5. "
         "They are the only thing that cuts the *one-day* gap (1987 −20.5% S&P = −42% book at the 60% cap → about −15% with cover 1.0). "

@@ -16,6 +16,7 @@ npm install                                # SheetJS, to read Shiller's spreadsh
 pip install numpy pandas matplotlib
 node export_signals.js                     # dashboard signal history -> data/signals.csv, data/aux.json  (~20 s)
 python fetch_data.py                       # market history (Yahoo)  -> data/yahoo_*.csv              (~30 s)
+python nowcast_data.py                     # nowcast inputs (FRED: CPI parts, gasoline, claims, Z.1)
 ```
 
 Re-run those two each month to bring the data up to date. `data/` is git-ignored.
@@ -28,6 +29,7 @@ python run.py --on 1,0,0,0 --off 0,0,1,0   # one policy: weights are SPY,3X,BOND
 python run.py --on .6,.4,0,0 --off 0,0,1,0 --puts riskon --put-otm .2 --put-cover .5 --plot out
 python run.py --help                       # every option (put rules, inflation switch, daily checks, dates, stress)
 python study.py                            # regenerate the whole study -> report/  (~1 min on 4 cores)
+python nowcast_eval.py                     # score the dashboard's nowcasts out of sample -> report/NOWCAST.md
 ```
 
 `run.py` also prints the regime the latest data implies and the target book at the next month-end.
@@ -42,6 +44,7 @@ python study.py                            # regenerate the whole study -> repor
 | `engine.py` | Exact daily engine. The regime (bull / cautious / defensive / crisis, same rules as the dashboard) is decided at the month-end close and traded the next day. It charges 5 bp per unit of turnover and models put purchases, marking, expiry and rolls. |
 | `search.py` | Vectorised search over regime→allocation maps, used to trace the frontier. |
 | `study.py` | Validation, frontier, out-of-sample test, stress tests, charts and the report. |
+| `nowcast_data.py`, `nowcast_eval.py` | Pseudo-real-time scoring of the dashboard's CPI, unemployment and equity-allocation nowcasts (old rule vs new model) → [report/NOWCAST.md](report/NOWCAST.md). |
 
 **Put pricing.** Black-Scholes with an implied-vol surface:
 - Term structure fitted to the real VIX/VIX3M/VIX6M 2008–2026 (2.3 vol-pt error).
