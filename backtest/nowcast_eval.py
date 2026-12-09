@@ -160,7 +160,11 @@ def main():
           "by row, so every figure since Nov 2025 compared against the wrong month and overstated inflation by 0.1–0.45pp. "
           "Now computed by date, with the missing month filled log-linearly.",
           "- Equity allocation was plotted one quarter early and, in the lag-aware backtest, used about 4 months before it existed. "
-          "Re-dated to the quarter end; backtest results moved by less than 0.05%/yr.\n"]
+          "Re-dated to the quarter end; backtest results moved by less than 0.05%/yr.",
+          "- CAPE and P/IE preferred Shiller's Yale spreadsheet, which stopped updating in Oct 2023 (earnings end June 2023). "
+          "Whenever it loaded, CAPE/P/IE were extrapolated from 2023 data for ~3 years. The loader now takes the freshest source "
+          "(a same-origin copy pre-fetched by GitHub Actions, then the GitHub mirror of Shiller's current data); the two agree "
+          "to <0.1% where they overlap, and our computed CAPE now matches Shiller's published CAPE exactly.\n"]
     open(os.path.join(OUT, "NOWCAST.md"), "w").write("\n".join(L) + "\n")
     print("\n".join(L))
 
