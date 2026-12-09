@@ -443,6 +443,18 @@ const DataStore = {
                 label: 'CPI',
                 fn: () => this.fetchFred(CONFIG.SERIES.CPIAUCSL),
             },
+            cpiCore: {
+                label: 'Core CPI',
+                fn: () => this.fetchFred(CONFIG.SERIES.CPI_CORE),
+            },
+            cpiFood: {
+                label: 'Food CPI',
+                fn: () => this.fetchFred(CONFIG.SERIES.CPI_FOOD),
+            },
+            gasoline: {
+                label: 'Retail Gasoline',
+                fn: () => this.fetchFred(CONFIG.SERIES.GASOLINE),
+            },
             equityAlloc: {
                 label: 'Equity Allocation',
                 fn: () => this.fetchFred(CONFIG.SERIES.EQUITY_ALLOC),
@@ -484,6 +496,9 @@ const DataStore = {
             vix: 'Yahoo Finance',
             unemployment: 'FRED',
             cpi: 'FRED',
+            cpiCore: 'FRED',
+            cpiFood: 'FRED',
+            gasoline: 'FRED',
             equityAlloc: 'FRED',
             icsa: 'FRED',
             ccsa: 'FRED',
@@ -550,6 +565,82 @@ const DataStore = {
         }
     },
 
+    // ─── Small numeric helpers used by the nowcasts ───────────────────
+
+    _monthKey(d) { return d.substring(0, 7); },
+
+    _shiftMonth(key, n) {
+        const [y, m] = key.split('-').map(Number);
+        const t = y * 12 + (m - 1) + n;
+        return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`;
+    },
+
+    // Monthly series -> one row per calendar month, filling any missing month
+    // (e.g. the October 2025 CPI that was never published) log-linearly.
+    // Filled rows carry interpolated: true.
+    _fillMonthly(data) {
+        if (!data || data.length === 0) return [];
+        const byKey = {};
+        data.forEach(d => { if (d.value > 0) byKey[this._monthKey(d.date)] = d.value; });
+        const keys = Object.keys(byKey).sort();
+        const out = [];
+        for (let k = keys[0]; k <= keys[keys.length - 1]; k = this._shiftMonth(k, 1)) {
+            if (byKey[k] !== undefined) { out.push({ date: k + '-01', value: byKey[k], interpolated: false }); continue; }
+            let a = k, b = k;
+            while (byKey[a] === undefined) a = this._shiftMonth(a, -1);
+            while (byKey[b] === undefined) b = this._shiftMonth(b, 1);
+            const span = (Number(b.slice(0, 4)) * 12 + Number(b.slice(5))) - (Number(a.slice(0, 4)) * 12 + Number(a.slice(5)));
+            const pos = (Number(k.slice(0, 4)) * 12 + Number(k.slice(5))) - (Number(a.slice(0, 4)) * 12 + Number(a.slice(5)));
+            const v = Math.exp(Math.log(byKey[a]) + (Math.log(byKey[b]) - Math.log(byKey[a])) * pos / span);
+            out.push({ date: k + '-01', value: v, interpolated: true });
+        }
+        return out;
+    },
+
+    // Ordinary least squares via the normal equations (tiny ridge for stability).
+    _ols(X, y) {
+        const p = X[0].length;
+        const A = Array.from({ length: p }, () => new Array(p + 1).fill(0));
+        for (let r = 0; r < X.length; r++) {
+            for (let i = 0; i < p; i++) {
+                A[i][p] += X[r][i] * y[r];
+                for (let j = 0; j < p; j++) A[i][j] += X[r][i] * X[r][j];
+            }
+        }
+        for (let i = 0; i < p; i++) A[i][i] += 1e-9;
+        for (let c = 0; c < p; c++) {                      // Gauss-Jordan with partial pivoting
+            let piv = c;
+            for (let r = c + 1; r < p; r++) if (Math.abs(A[r][c]) > Math.abs(A[piv][c])) piv = r;
+            [A[c], A[piv]] = [A[piv], A[c]];
+            for (let r = 0; r < p; r++) {
+                if (r === c || A[c][c] === 0) continue;
+                const f = A[r][c] / A[c][c];
+                for (let k = c; k <= p; k++) A[r][k] -= f * A[c][k];
+            }
+        }
+        return A.map((row, i) => row[p] / row[i]);
+    },
+
+    _dot(a, b) { return a.reduce((s, v, i) => s + v * b[i], 0); },
+
+    // Average of weekly observations per calendar month; `complete` once data
+    // exists past the month's end.
+    _weeklyByMonth(data) {
+        const sums = {};
+        data.forEach(d => {
+            const k = this._monthKey(d.date);
+            (sums[k] = sums[k] || { s: 0, n: 0, sHalf: 0, nHalf: 0 });
+            sums[k].s += d.value; sums[k].n++;
+            if (Number(d.date.slice(8, 10)) <= 15) { sums[k].sHalf += d.value; sums[k].nHalf++; }
+        });
+        const lastKey = data.length ? this._monthKey(data[data.length - 1].date) : null;
+        const out = {};
+        Object.entries(sums).forEach(([k, v]) => {
+            out[k] = { avg: v.s / v.n, half: v.nHalf ? v.sHalf / v.nHalf : null, n: v.n, complete: lastKey !== null && lastKey > k };
+        });
+        return out;
+    },
+
     processSP500() {
         const data = this.raw.sp500 || [];
         if (data.length === 0) return;
@@ -567,128 +658,149 @@ const DataStore = {
         this.processed.sp500 = withMA;
     },
 
+    // Unemployment rate with a claims-based nowcast for the month after the
+    // last release. Change in the rate is regressed on the month-over-month
+    // log change in average initial (ICSA) and continued (CCSA) claims, fitted
+    // on all history. Evaluated 2000-2026 (backtest/nowcast_eval.py): it stays
+    // close to "no change" in normal months (where claims carry little signal
+    // and the old hand-tuned rule was worse than no change) but reacts to real
+    // shocks such as 2020. Missing months (Oct 2025) are filled log-linearly.
     processUnemployment() {
-        const data = this.raw.unemployment || [];
-        if (data.length === 0) return;
+        const filled = this._fillMonthly(this.raw.unemployment || []);
+        if (filled.length === 0) return;
 
         const maPeriod = CONFIG.STRATEGY.UNEMPLOYMENT_MA_MONTHS;
-        const withMA = data.map((d, i) => {
+        const withMA = filled.map((d, i) => {
             let ma = null;
             if (i >= maPeriod - 1) {
-                const slice = data.slice(i - maPeriod + 1, i + 1);
+                const slice = filled.slice(i - maPeriod + 1, i + 1);
                 ma = slice.reduce((s, v) => s + v.value, 0) / maPeriod;
             }
-            return { date: d.date, value: d.value, ma12: ma, nowcast: false };
+            return { date: d.date, value: parseFloat(d.value.toFixed(2)), ma12: ma, nowcast: false, interpolated: d.interpolated };
         });
 
-        // Nowcast: blend Initial Claims (ICSA, a flow) and Continued Claims
-        // (CCSA, the insured-unemployment level) to estimate next month's rate.
-        const icsa = this.raw.icsa || [];
-        const ccsa = this.raw.ccsa || [];
-        if (withMA.length > 0 && (icsa.length > 0 || ccsa.length > 0)) {
-            const lastUnemp = withMA[withMA.length - 1];
-            const lastUnempDate = new Date(lastUnemp.date);
-
-            // Change in a weekly series: recent (post-month, last 4 wks) average
-            // minus the prior ~5-week average up to the last confirmed month.
-            const weeklyTrend = (series) => {
-                const recent = series.filter(d => new Date(d.date) > lastUnempDate);
-                if (recent.length < 2) return null;
-                const rv = recent.slice(-4).map(d => d.value);
-                const recentMA = rv.reduce((s, v) => s + v, 0) / rv.length;
-                const prior = series.filter(d => {
-                    const dd = new Date(d.date);
-                    return dd <= lastUnempDate && dd >= new Date(lastUnempDate.getTime() - 35 * 86400000);
-                });
-                if (prior.length === 0) return null;
-                const priorMA = prior.reduce((s, d) => s + d.value, 0) / prior.length;
-                return recentMA - priorMA;
+        try {
+            const ic = this._weeklyByMonth((this.raw.icsa || []).filter(d => d.value > 0));
+            const cc = this._weeklyByMonth((this.raw.ccsa || []).filter(d => d.value > 0));
+            const byKey = {};
+            filled.forEach(d => { byKey[this._monthKey(d.date)] = d; });
+            const feats = key => {
+                const p = this._shiftMonth(key, -1);
+                if (!ic[key] || !ic[p] || !cc[key] || !cc[p]) return null;
+                return [1, Math.log(ic[key].avg / ic[p].avg), Math.log(cc[key].avg / cc[p].avg)];
             };
-
-            // Per-1pp sensitivities (weekly-claims change that implies +1pp).
-            //  ICSA (flow): a sustained ΔC adds ~4.3·ΔC to monthly inflows;
-            //    against a ~168M labor force ≈ ΔC / 390,000 pp.
-            //  CCSA (level): change in insured unemployed ≈ Δ in unemployed,
-            //    but insured cover only ~25% of the unemployed, so scale up:
-            //    (ΔCCSA/168e6)·(1/0.25) ≈ ΔCCSA / 420,000 pp.
-            const ICSA_PER_PP = 390000;
-            const CCSA_PER_PP = 420000;
-
-            const icsaChange = icsa.length ? weeklyTrend(icsa) : null;
-            const ccsaChange = ccsa.length ? weeklyTrend(ccsa) : null;
-
-            // Weighted blend — CCSA tracks the level better, so weight it higher.
-            const parts = [];
-            if (icsaChange !== null) parts.push({ d: icsaChange / ICSA_PER_PP, w: 0.4 });
-            if (ccsaChange !== null) parts.push({ d: ccsaChange / CCSA_PER_PP, w: 0.6 });
-
-            if (parts.length > 0) {
-                const wSum = parts.reduce((s, p) => s + p.w, 0);
-                let unempDelta = parts.reduce((s, p) => s + p.d * p.w, 0) / wSum;
-                unempDelta = Math.max(-0.5, Math.min(0.5, unempDelta)); // cap one-month move
-
-                const nowcastValue = Math.max(0, lastUnemp.value + unempDelta);
-                const nowcastDate = new Date(lastUnempDate);
-                nowcastDate.setMonth(nowcastDate.getMonth() + 1);
-
-                const recentValues = withMA.slice(-(maPeriod - 1)).map(d => d.value);
-                recentValues.push(nowcastValue);
-                const nowcastMA = recentValues.reduce((s, v) => s + v, 0) / recentValues.length;
-
+            const X = [], y = [];
+            Object.keys(byKey).sort().forEach(k => {
+                const p = this._shiftMonth(k, -1);
+                if (!byKey[p] || byKey[k].interpolated || byKey[p].interpolated) return;
+                const x = feats(k);
+                if (x && ic[k].complete && cc[k].complete) { X.push(x); y.push(byKey[k].value - byKey[p].value); }
+            });
+            const last = filled[filled.length - 1];
+            const next = this._shiftMonth(this._monthKey(last.date), 1);
+            const x = feats(next);
+            if (X.length >= 120 && x && ic[next].n >= 2) {
+                const b = this._ols(X, y);
+                const delta = Math.max(-3, Math.min(3, this._dot(b, x)));
+                const nowcastValue = Math.max(0, last.value + delta);
+                const recent = withMA.slice(-(maPeriod - 1)).map(d => d.value);
+                recent.push(nowcastValue);
                 withMA.push({
-                    date: nowcastDate.toISOString().substring(0, 10),
-                    value: parseFloat(nowcastValue.toFixed(1)),
-                    ma12: parseFloat(nowcastMA.toFixed(2)),
+                    date: next + '-01',
+                    value: parseFloat(nowcastValue.toFixed(2)),
+                    ma12: parseFloat((recent.reduce((s, v) => s + v, 0) / recent.length).toFixed(2)),
                     nowcast: true,
                 });
+                console.log(`[Unemployment] nowcast ${next}: ${nowcastValue.toFixed(2)}% (change ${delta >= 0 ? '+' : ''}${delta.toFixed(2)}pp)`);
             }
+        } catch (err) {
+            console.warn('[Unemployment] nowcast skipped:', err.message);
         }
 
         this.processed.unemployment = withMA;
     },
 
+    // CPI with a gasoline-based nowcast.
+    //
+    // Model (evaluated out of sample 2000-2026 in backtest/nowcast_eval.py):
+    //   headline MoM = a + b*core trend (6m) + c*food trend (12m) + d*gasoline change + month effects
+    // fitted on all history at load time. Retail gasoline (weekly) is known in
+    // real time, and energy drives most month-to-month CPI surprises:
+    //   month just ended:   error 0.15pp vs 0.33pp for the old 3-month-trend rule
+    //   month in progress:  error 0.26pp vs 0.62pp (2-month cumulative)
+    // Year-over-year inflation is computed by DATE (not by row), with missing
+    // months filled log-linearly.
     processCPI() {
-        const data = this.raw.cpi || [];
-        if (data.length === 0) return;
-
-        const withInflation = data.map((d, i) => {
-            let yoy = null;
-            if (i >= 12) {
-                const prev = data[i - 12].value;
-                if (prev > 0) yoy = ((d.value - prev) / prev) * 100;
-            }
-            return { date: d.date, value: d.value, inflationRate: yoy, nowcast: false };
-        });
-
-        // Nowcast: extrapolate 2 months using recent MoM trend
-        if (data.length >= 4) {
-            const last3MoM = [];
-            for (let i = data.length - 3; i < data.length; i++) {
-                last3MoM.push((data[i].value - data[i - 1].value) / data[i - 1].value);
-            }
-            const avgMoM = last3MoM.reduce((s, v) => s + v, 0) / last3MoM.length;
-            const lastCPI = data[data.length - 1];
-            const lastDate = new Date(lastCPI.date);
-
-            for (let m = 1; m <= 2; m++) {
-                const projDate = new Date(lastDate);
-                projDate.setMonth(projDate.getMonth() + m);
-                const projCPI = lastCPI.value * Math.pow(1 + avgMoM, m);
-                const refIndex = data.length - (12 - m) - 1;
-                let yoy = null;
-                if (refIndex >= 0 && data[refIndex].value > 0) {
-                    yoy = ((projCPI - data[refIndex].value) / data[refIndex].value) * 100;
-                }
-                withInflation.push({
-                    date: projDate.toISOString().substring(0, 10),
-                    value: parseFloat(projCPI.toFixed(1)),
-                    inflationRate: yoy !== null ? parseFloat(yoy.toFixed(2)) : null,
-                    nowcast: true,
-                });
-            }
+        const filled = this._fillMonthly(this.raw.cpi || []);
+        if (filled.length === 0) return;
+        const rows = filled.map(d => ({ date: d.date, value: d.value, inflationRate: null, nowcast: false, interpolated: d.interpolated }));
+        try {
+            this._nowcastCPI(filled).forEach(r => rows.push(r));
+        } catch (err) {
+            console.warn('[CPI] nowcast skipped:', err.message);
         }
+        const byKey = {};
+        rows.forEach(r => { byKey[this._monthKey(r.date)] = r.value; });
+        rows.forEach(r => {
+            const base = byKey[this._shiftMonth(this._monthKey(r.date), -12)];
+            if (base > 0) r.inflationRate = parseFloat((((r.value - base) / base) * 100).toFixed(2));
+            if (r.nowcast) r.value = parseFloat(r.value.toFixed(3));
+        });
+        this.processed.cpi = rows;
+    },
 
-        this.processed.cpi = withInflation;
+    _nowcastCPI(filled) {
+        const core = this._fillMonthly(this.raw.cpiCore || []);
+        const food = this._fillMonthly(this.raw.cpiFood || []);
+        const gasW = (this.raw.gasoline || []).filter(d => d.value > 0);
+        const headMoM = {}, coreMoM = {}, foodMoM = {};
+        const toMoM = (arr, out) => { for (let i = 1; i < arr.length; i++) out[this._monthKey(arr[i].date)] = 100 * (arr[i].value / arr[i - 1].value - 1); };
+        toMoM(filled, headMoM); toMoM(core, coreMoM); toMoM(food, foodMoM);
+        const interp = new Set(filled.filter(d => d.interpolated).map(d => this._monthKey(d.date)));
+        const gas = this._weeklyByMonth(gasW);
+
+        const meanBack = (obj, key, from, n) => {       // mean of obj over months key-from-n+1 .. key-from
+            let s = 0;
+            for (let i = 0; i < n; i++) { const v = obj[this._shiftMonth(key, -from - i)]; if (v === undefined) return null; s += v; }
+            return s / n;
+        };
+        const dummies = key => { const m = Number(key.slice(5)); return Array.from({ length: 11 }, (_, i) => (m === i + 2 ? 1 : 0)); };
+        // full: CPI through t-1, whole month of gasoline; partial: CPI through t-2, first half of the month
+        const feats = (key, lag, partial) => {
+            const c = meanBack(coreMoM, key, lag, 6), f = meanBack(foodMoM, key, lag, 12);
+            const g = gas[key], gp = gas[this._shiftMonth(key, -1)];
+            const gNow = g ? (partial ? (g.half ?? g.avg) : g.avg) : null;
+            if (c === null || f === null || !gNow || !gp) return null;
+            return [1, c, f, 100 * (gNow / gp.avg - 1), ...dummies(key)];
+        };
+        const fit = (lag, partial) => {
+            const X = [], y = [];
+            Object.keys(headMoM).sort().forEach(k => {
+                if (interp.has(k) || interp.has(this._shiftMonth(k, -1))) return;
+                const x = feats(k, lag, partial);
+                if (x) { X.push(x); y.push(headMoM[k]); }
+            });
+            if (X.length < 120) throw new Error('not enough history to fit');
+            return this._ols(X, y);
+        };
+        const bFull = fit(1, false), bPart = fit(2, true);
+
+        const lastKey = this._monthKey(filled[filled.length - 1].date);
+        const nowKey = new Date().toISOString().substring(0, 7);
+        const out = [];
+        let level = filled[filled.length - 1].value;
+        for (let k = this._shiftMonth(lastKey, 1), h = 1; k <= nowKey && h <= 3; k = this._shiftMonth(k, 1), h++) {
+            const g = gas[k];
+            if (!g) break;                                  // no gasoline data for this month yet
+            const lag = h;                                  // trend uses CPI through the last published month
+            const x = g.complete ? feats(k, lag, false) : feats(k, lag, true);
+            if (!x) break;
+            const mom = this._dot(g.complete ? bFull : bPart, x);
+            level *= 1 + mom / 100;
+            out.push({ date: k + '-01', value: level, inflationRate: null, nowcast: true, momNowcast: parseFloat(mom.toFixed(3)) });
+        }
+        if (out.length) console.log(`[CPI] nowcast ${out.map(r => `${r.date.slice(0, 7)} ${r.momNowcast >= 0 ? '+' : ''}${r.momNowcast}%`).join(', ')}`);
+        return out;
     },
 
     processVIX() {
@@ -697,47 +809,39 @@ const DataStore = {
         this.processed.vix = data.map(d => ({ ...d, nowcast: false }));
     },
 
+    // Household equity allocation (Fed Z.1, quarterly). FRED dates each
+    // observation at the START of its quarter, but the value is the
+    // quarter-END level, so each point is re-dated to the quarter's last month
+    // (this also removes look-ahead in the lag-aware backtest). The nowcast
+    // grows the equity share with the S&P 500 since that quarter end:
+    // evaluated 1990-2026, error 0.49pp vs 1.86pp for the old start-of-quarter
+    // base (which was worse than no nowcast at all).
     processEquityAllocation() {
         const data = this.raw.equityAlloc || [];
         if (data.length === 0) return;
 
-        const processed = data.map(d => ({ ...d, nowcast: false }));
+        const processed = data.map(d => ({
+            ...d,
+            date: this._shiftMonth(this._monthKey(d.date), 2) + '-01',
+            quarterStart: d.date,
+            nowcast: false,
+        }));
 
-        // Nowcast: project forward using S&P 500 price changes
         const sp = this.raw.sp500 || [];
-        if (sp.length > 0 && processed.length > 0) {
-            const lastAlloc = processed[processed.length - 1];
-            const lastAllocDate = new Date(lastAlloc.date);
-
-            const spMonthly = this.getMonthlyValues(sp);
-            const spLookup = {};
-            spMonthly.forEach(d => { spLookup[d.date.substring(0, 7)] = d.value; });
-
-            const allocMonthKey = lastAlloc.date.substring(0, 7);
-            const spAtAlloc = spLookup[allocMonthKey];
-            const latestSP = sp[sp.length - 1].value;
-            const latestSPDate = new Date(sp[sp.length - 1].date);
-
-            if (spAtAlloc && spAtAlloc > 0 && latestSPDate > lastAllocDate) {
-                const A = lastAlloc.value / 100;
-                const monthsAhead = (latestSPDate.getFullYear() - lastAllocDate.getFullYear()) * 12
-                    + (latestSPDate.getMonth() - lastAllocDate.getMonth());
-
-                for (let m = 1; m <= monthsAhead; m++) {
-                    const projDate = new Date(lastAllocDate);
-                    projDate.setMonth(projDate.getMonth() + m);
-                    const projKey = projDate.toISOString().substring(0, 7);
-                    const spAtProj = spLookup[projKey] || latestSP;
-
-                    const ratio = spAtProj / spAtAlloc;
-                    const eq = A * ratio;
-                    const alloc = (eq / (eq + (1 - A))) * 100;
-
-                    processed.push({
-                        date: projDate.toISOString().substring(0, 10),
-                        value: parseFloat(alloc.toFixed(1)),
-                        nowcast: true,
-                    });
+        if (sp.length > 0) {
+            const spMonthEnd = {};
+            this.getMonthlyValues(sp).forEach(d => { spMonthEnd[this._monthKey(d.date)] = d.value; });
+            const last = processed[processed.length - 1];
+            const baseKey = this._monthKey(last.date);
+            const spBase = spMonthEnd[baseKey];
+            const latestKey = this._monthKey(sp[sp.length - 1].date);
+            if (spBase > 0) {
+                const A = last.value / 100;
+                for (let k = this._shiftMonth(baseKey, 1); k <= latestKey; k = this._shiftMonth(k, 1)) {
+                    const spK = spMonthEnd[k];
+                    if (!spK) continue;
+                    const eq = A * (spK / spBase);
+                    processed.push({ date: k + '-01', value: parseFloat((100 * eq / (eq + (1 - A))).toFixed(2)), nowcast: true });
                 }
             }
         }

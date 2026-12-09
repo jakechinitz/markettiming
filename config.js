@@ -12,6 +12,10 @@ const CONFIG = {
         SP500: 'SP500',
         UNRATE: 'UNRATE',
         CPIAUCSL: 'CPIAUCSL',
+        // CPI nowcast inputs: core and food CPI, weekly retail gasoline
+        CPI_CORE: 'CPILFESL',
+        CPI_FOOD: 'CPIUFDSL',
+        GASOLINE: 'GASREGW',
         VIXCLS: 'VIXCLS',
         // Household equity allocation — directly/indirectly held equities as % of financial assets
         EQUITY_ALLOC: 'BOGZ1FL153064486Q',
@@ -34,7 +38,7 @@ const CONFIG = {
         VIX: 0,         // real-time
         UNEMPLOYMENT: 1, // released ~1 month after reference month
         CPI: 2,         // released ~2 months after reference month
-        EQUITY_ALLOC: 1, // 3-month FRED lag but we nowcast, so treat as ~1 month
+        EQUITY_ALLOC: 1, // dated at quarter END; ~2.5-month Z.1 lag, but nowcast from the S&P (0.5pp error), so ~1 month
         CAPE: 2,        // derived from S&P + CPI, so limited by CPI lag
         YIELD_CURVE: 0, // real-time daily data
         PIE: 2,         // same lag structure as CAPE (valuation uses CPI/earnings)
