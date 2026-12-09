@@ -56,6 +56,28 @@ jobs:
               fi
             fi
           done
+      - name: Pre-fetch Shiller data (earnings, dividends, CAPE)
+        run: |
+          mkdir -p data/shiller
+          TMP=$(mktemp)
+          # Keep the new file only if it parses and its earnings are at least as recent as the existing copy
+          if curl -sf --retry 3 --retry-delay 5 --max-time 60 \
+            "https://raw.githubusercontent.com/datasets/s-and-p-500/main/data/data.csv" -o "$TMP" \
+            && python3 - "$TMP" data/shiller/shiller.csv <<'PY'
+          import csv, os, sys
+          def last_earn(p):
+              if not os.path.exists(p): return ""
+              rows = [r for r in csv.DictReader(open(p)) if (r.get("Earnings") or "0") not in ("", "0", "0.0")]
+              return rows[-1]["Date"][:7] if len(rows) > 1000 else ""
+          new, old = last_earn(sys.argv[1]), last_earn(sys.argv[2])
+          print("new earnings through", new or "INVALID", "| existing", old or "none")
+          sys.exit(0 if new and new >= old else 1)
+          PY
+          then
+            mv "$TMP" data/shiller/shiller.csv; echo "  updated"
+          else
+            rm -f "$TMP"; echo "  kept existing copy"
+          fi
       - name: Pre-fetch Yahoo Finance data
         run: |
           mkdir -p data/yahoo

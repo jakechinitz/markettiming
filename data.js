@@ -17,7 +17,7 @@ const DataStore = {
     ],
 
     // Shiller data sources (XLS is primary/authoritative, CSV is fallback)
-    SHILLER_XLS_URL: 'http://www.econ.yale.edu/~shiller/data/ie_data.xls',
+    SHILLER_XLS_URL: 'http://www.econ.yale.edu/~shiller/data/ie_data.xls',     // frozen since Oct 2023
     SHILLER_CSV_URL: 'https://raw.githubusercontent.com/datasets/s-and-p-500/main/data/data.csv',
 
     // ─── Low-level fetchers ──────────────────────────────────────────
@@ -279,31 +279,47 @@ const DataStore = {
     // ─── Shiller data fetcher (XLS primary, CSV fallback) ───────────
     // Returns [{date, sp500, dividend, earnings, cape, cpi}, ...]
 
+    // Shiller monthly S&P data (price, dividends, earnings, CPI, CAPE).
+    //
+    // Sources, freshest wins (Shiller stopped updating the Yale spreadsheet in
+    // 2023 -- its earnings end June 2023 -- and now publishes via shillerdata.com,
+    // which the datasets/s-and-p-500 GitHub mirror tracks monthly):
+    //   1. data/shiller/shiller.csv  same-origin copy pre-fetched by GitHub Actions
+    //   2. GitHub mirror CSV         direct (raw.githubusercontent.com allows CORS)
+    //   3. Yale XLS                  frozen; only if neither CSV has newer earnings
+    // The two agree to <0.1% on earnings where they overlap (checked 2026-12).
     async fetchShillerData() {
-        // Try Yale XLS first (most authoritative, updated monthly by Shiller)
-        if (typeof XLSX !== 'undefined') {
+        const lastEarnings = rows => {
+            for (let i = rows.length - 1; i >= 0; i--) if (rows[i].earnings > 0) return rows[i].date.substring(0, 7);
+            return '';
+        };
+        const sources = [
+            ['pre-fetched mirror', async () => this._parseShillerCSV(await (await this._fetch('data/shiller/shiller.csv', 8000)).text())],
+            ['GitHub mirror', async () => this._parseShillerCSV(await (await this._fetchWithProxies(this.SHILLER_CSV_URL, 20000)).text())],
+            ['Yale XLS (frozen 2023)', async () => {
+                if (typeof XLSX === 'undefined') throw new Error('XLSX library not loaded');
+                return this._fetchShillerXLS();
+            }],
+        ];
+        let best = null;
+        const errors = [];
+        for (const [name, load] of sources) {
+            // stop once we have data with earnings from the last ~9 months
+            if (best && best.through >= new Date(Date.now() - 270 * 86400000).toISOString().substring(0, 7)) break;
+            if (best && name.startsWith('Yale') && best.through > '2023-06') break;
             try {
-                const data = await this._fetchShillerXLS();
-                if (data.length >= 100) {
-                    console.log(`[Shiller] XLS: ${data.length} months (${data[0].date} → ${data[data.length-1].date})`);
-                    return data;
-                }
-                console.warn(`[Shiller] XLS only ${data.length} rows, falling back to CSV`);
+                const rows = await load();
+                if (rows.length < 1000) throw new Error(`only ${rows.length} rows`);
+                const through = lastEarnings(rows);
+                console.log(`[Shiller] ${name}: ${rows.length} months, earnings through ${through}`);
+                if (!best || through > best.through) best = { name, rows, through };
             } catch (err) {
-                console.warn(`[Shiller] XLS failed (${err.message}), falling back to CSV`);
+                errors.push(`${name}: ${err.message}`);
             }
-        } else {
-            console.warn('[Shiller] XLSX library not loaded, using CSV only');
         }
-
-        // Fallback: GitHub CSV
-        console.log('[Shiller] Fetching GitHub CSV...');
-        const resp = await this._fetchWithProxies(this.SHILLER_CSV_URL, 20000);
-        const csv = await resp.text();
-        const data = this._parseShillerCSV(csv);
-        if (data.length < 100) throw new Error(`Only ${data.length} rows`);
-        console.log(`[Shiller] CSV: ${data.length} months (${data[0].date} → ${data[data.length-1].date})`);
-        return data;
+        if (!best) throw new Error(errors.join(' | '));
+        this.shillerSource = `${best.name}, earnings through ${best.through}`;
+        return best.rows;
     },
 
     // Fetch and parse Shiller's original XLS from Yale
@@ -504,7 +520,7 @@ const DataStore = {
             ccsa: 'FRED',
             yieldCurve: 'FRED',
             fedFunds: 'FRED',
-            shiller: 'Shiller/GitHub',
+            shiller: 'Shiller',
         };
 
         keys.forEach((key, i) => {
@@ -513,7 +529,7 @@ const DataStore = {
                 this.status[key] = {
                     ok: true,
                     label: series[key].label,
-                    source: sourceNames[key],
+                    source: key === 'shiller' && this.shillerSource ? this.shillerSource : sourceNames[key],
                     count: results[i].value.length,
                 };
                 loadedCount++;

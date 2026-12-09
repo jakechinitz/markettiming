@@ -60,6 +60,9 @@ DataStore.fetchYahoo = async function (symbol) {
 };
 // Shiller: direct only (skip the browser CORS proxies).
 DataStore._fetchWithProxies = async function (url) { return get(url.replace(/^http:/, 'https:')).catch(() => get(url)); };
+// Same-origin paths (e.g. data/shiller/shiller.csv) resolve against the deployed site.
+const _fetchAbs = DataStore._fetch.bind(DataStore);
+DataStore._fetch = (url, t) => _fetchAbs(/^https?:/.test(url) ? url : `${SITE}/${url}`, t);
 
 // getLaggedValue is a linear scan; replace with an equivalent binary search
 // (verified against the original below) so a daily export is fast.
