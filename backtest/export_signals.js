@@ -159,6 +159,22 @@ function scoreAll(dates, lagOverrides, windows) {
         explain(process.argv.slice(3));
         return;
     }
+    if (process.argv[2] === '--components') {   // node export_signals.js --components -> data/components.csv (month-ends)
+        Strategy.getRealizedVolAtDate = () => null;
+        DataStore.getLaggedValue = fastLagged;
+        const all = DataStore.processed.sp500.filter(d => d.ma200 !== null).map(d => d.date);
+        const ends = all.filter((d, i) => i === all.length - 1 || all[i + 1].substring(0, 7) !== d.substring(0, 7));
+        const keys = ['trend', 'unemp', 'vix', 'cape', 'pie', 'alloc', 'curve', 'fed'];
+        const lines = ['date,' + keys.join(',') + ',score'];
+        for (const d of ends) {
+            const r = components(d), check = Strategy.computeLaggedScore(d).score;
+            if (Math.abs(check - r.total) > 1e-9) throw new Error(`${d}: breakdown ${r.total} != tool score ${check}`);
+            lines.push([d, ...keys.map(k => r.c[k] ?? ''), r.total].join(','));
+        }
+        fs.writeFileSync(path.join(OUT, 'components.csv'), lines.join('\n') + '\n');
+        console.log(`wrote ${ends.length} month-ends to data/components.csv`);
+        return;
+    }
 
     const sp = DataStore.processed.sp500.filter(d => d.ma200 !== null);
     const dates = sp.map(d => d.date);

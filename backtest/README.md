@@ -36,6 +36,8 @@ python periods.py                          # the rule vs the S&P: trailing, deca
 python grace_study.py                      # more grace around the 200-day? is the score adding anything? -> report/GRACE.md
 python inflation_study.py                  # why levered in 2022? inflation / Fed-hiking overrides -> report/INFLATION.md
 node export_signals.js --explain 2022-03-31 # the score's components on any date
+node export_signals.js --components         # month-end components -> data/components.csv (for signal_study.py)
+python signal_study.py                     # how much signal is in the score itself, apart from the 200-day? -> report/SIGNAL.md
 ```
 
 `run.py` also prints the regime the latest data implies and the target book at the next month-end.
@@ -100,3 +102,8 @@ node export_signals.js --explain 2022-03-31 # the score's components on any date
     - "Inflation > 4% and Fed hiking → defensive" adds 0.8–1.3%/yr over 65 years (mostly the 1970s) but barely helps 2022 (−29% vs −35%): the selloff began before the first hike, and it misses most of the 2023 rally.
     - "No 3x while inflation > 4%" has about the same 65-year return with a higher Sharpe (0.55 vs 0.52) and cuts 2022 to −20%.
     - Combined with the 2% re-entry band: 14.55%/yr, Sharpe 0.56, 2022 −12% (S&P −18%), last 5 years 11.1% vs 6.1%. Neither change costs more than 0.5%/yr in any era before 2021.
+11. **Most of the timing value is the 200-day** ([report/SIGNAL.md](report/SIGNAL.md)).
+    - Used alone as the switch, the score (with or without the 200-day inside it) is no better than the plain 200-day, and has a lower Sharpe and deeper crashes.
+    - Its information sits at the extremes and is mostly about risk. At ≤ −3 the S&P's next month averaged about 1.5%/yr with a 47% chance of a 10% drop within 3 months; at ≥ +2.5 it averaged 16%/yr with a 6% chance.
+    - Since 2000 the valuation and allocation signals have been negative most months, so they act like a constant, not a signal.
+    - As a filter on the 200-day the score adds about 0.3%/yr. Unemployment carries it (−0.9%/yr if dropped); VIX and Fed policy slightly hurt.
