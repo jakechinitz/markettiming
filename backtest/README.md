@@ -31,6 +31,7 @@ python run.py --help                       # every option (put rules, inflation 
 python study.py                            # regenerate the whole study -> report/  (~1 min on 4 cores)
 python nowcast_eval.py                     # score the dashboard's nowcasts out of sample -> report/NOWCAST.md
 python rsi_study.py                        # does an RSI "buy oversold" rule help? -> report/RSI.md (~3 s)
+python frequency_study.py                  # check weekly / twice a month / daily instead of monthly? -> report/FREQUENCY.md
 ```
 
 `run.py` also prints the regime the latest data implies and the target book at the next month-end.
@@ -46,6 +47,7 @@ python rsi_study.py                        # does an RSI "buy oversold" rule hel
 | `search.py` | Vectorised search over regime→allocation maps, used to trace the frontier. |
 | `study.py` | Validation, frontier, out-of-sample test, stress tests, charts and the report. |
 | `rsi_study.py` | Tests RSI "buy oversold" overlays on the rule (month-end, intramonth and dip-boost variants, threshold sweeps, an event study) → [report/RSI.md](report/RSI.md). |
+| `frequency_study.py` | Checks the signal weekly (each weekday separately), twice a month or daily instead of monthly, including exit-only and re-entry-only versions → [report/FREQUENCY.md](report/FREQUENCY.md). |
 | `nowcast_data.py`, `nowcast_eval.py` | Pseudo-real-time scoring of the dashboard's CPI, unemployment and equity-allocation nowcasts (old rule vs new model) → [report/NOWCAST.md](report/NOWCAST.md). |
 
 **Put pricing.** Black-Scholes with an implied-vol surface:
@@ -78,3 +80,7 @@ python rsi_study.py                        # does an RSI "buy oversold" rule hel
 7. **RSI "buy oversold" doesn't help the rule** ([report/RSI.md](report/RSI.md)).
    - Buying oversold readings while the rule is defensive never helped. Three versions cost 0.6–1.8%/yr and deepened the 2000–02, 2008 or 2020 drawdowns; the rest were within noise.
    - The only rule that added more than noise is a Connors-style boost to 60% 3x on 2-day RSI dips while the trend is up: about +0.6%/yr of real timing, concentrated in 1980–1999. It needs daily attention (~15 extra trades a year), and its worst drawdown and worst day are a little deeper.
+8. **Checking weekly instead of monthly doesn't help** ([report/FREQUENCY.md](report/FREQUENCY.md)).
+   - Weekly checks average about 0.9%/yr less than monthly (12.8–14.2% depending on the weekday) and switch about twice as often, mostly on whipsaws.
+   - Weekly would have helped over the last 5 years (about 9%/yr vs 6%), but lost more over 1990–2008 (about 10.6% vs 12.8%).
+   - The only robust gain from checking more often is dodging a 1987-style crash, which takes daily checks and costs 0.6–1.0%/yr.
