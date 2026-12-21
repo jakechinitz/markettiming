@@ -33,6 +33,7 @@ python nowcast_eval.py                     # score the dashboard's nowcasts out 
 python rsi_study.py                        # does an RSI "buy oversold" rule help? -> report/RSI.md (~3 s)
 python frequency_study.py                  # check weekly / twice a month / daily instead of monthly? -> report/FREQUENCY.md
 python periods.py                          # the rule vs the S&P: trailing, decades, eras, rolling, every year -> report/PERIODS.md
+python grace_study.py                      # more grace around the 200-day? is the score adding anything? -> report/GRACE.md
 ```
 
 `run.py` also prints the regime the latest data implies and the target book at the next month-end.
@@ -85,3 +86,10 @@ python periods.py                          # the rule vs the S&P: trailing, deca
    - Weekly checks average about 0.9%/yr less than monthly (12.8–14.2% depending on the weekday) and switch about twice as often, mostly on whipsaws.
    - Weekly would have helped over the last 5 years (about 9%/yr vs 6%), but lost more over 1990–2008 (about 10.6% vs 12.8%).
    - The only robust gain from checking more often is dodging a 1987-style crash, which takes daily checks and costs 0.6–1.0%/yr.
+9. **Grace around the 200-day: only on the way back in** ([report/GRACE.md](report/GRACE.md)).
+   - Exiting at the line as now, but re-entering only once the S&P is about 2% over its 200-day, added about 0.7%/yr overall and was roughly neutral or better in every era.
+     - It skipped failed bear-market rallies: 1969, 2002, and April and December 2022.
+     - It cost about 2% when it delayed a real recovery by a month (2019, 2020).
+     - Without 2022 it adds only about 0.25%/yr.
+   - Grace on the way out (needing a 2–5% break, symmetric bands, two-month confirmation) helps the last 5 years but costs 2–6 pts/yr in some earlier era.
+   - The score changes the 200-day call in about 6% of months and adds about 0.3%/yr.
