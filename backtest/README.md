@@ -30,6 +30,7 @@ python run.py --on .6,.4,0,0 --off 0,0,1,0 --puts riskon --put-otm .2 --put-cove
 python run.py --help                       # every option (put rules, inflation switch, daily checks, dates, stress)
 python study.py                            # regenerate the whole study -> report/  (~1 min on 4 cores)
 python nowcast_eval.py                     # score the dashboard's nowcasts out of sample -> report/NOWCAST.md
+python rsi_study.py                        # does an RSI "buy oversold" rule help? -> report/RSI.md (~3 s)
 ```
 
 `run.py` also prints the regime the latest data implies and the target book at the next month-end.
@@ -44,6 +45,7 @@ python nowcast_eval.py                     # score the dashboard's nowcasts out 
 | `engine.py` | Exact daily engine. The regime (bull / cautious / defensive / crisis, same rules as the dashboard) is decided at the month-end close and traded the next day. It charges 5 bp per unit of turnover and models put purchases, marking, expiry and rolls. |
 | `search.py` | Vectorised search over regime→allocation maps, used to trace the frontier. |
 | `study.py` | Validation, frontier, out-of-sample test, stress tests, charts and the report. |
+| `rsi_study.py` | Tests RSI "buy oversold" overlays on the rule (month-end, intramonth and dip-boost variants, threshold sweeps, an event study) → [report/RSI.md](report/RSI.md). |
 | `nowcast_data.py`, `nowcast_eval.py` | Pseudo-real-time scoring of the dashboard's CPI, unemployment and equity-allocation nowcasts (old rule vs new model) → [report/NOWCAST.md](report/NOWCAST.md). |
 
 **Put pricing.** Black-Scholes with an implied-vol surface:
@@ -73,3 +75,6 @@ python nowcast_eval.py                     # score the dashboard's nowcasts out 
 6. **Inflation switch (`--infl-cap .04`).**
    - Holds T-bills instead of bonds while CPI is above 4%.
    - Costs about 0.4%/yr long-run and cuts 2022-type (stocks and bonds down together) drawdowns by 4–6 pts.
+7. **RSI "buy oversold" doesn't help the rule** ([report/RSI.md](report/RSI.md)).
+   - Buying oversold readings while the rule is defensive never helped. Three versions cost 0.6–1.8%/yr and deepened the 2000–02, 2008 or 2020 drawdowns; the rest were within noise.
+   - The only rule that added more than noise is a Connors-style boost to 60% 3x on 2-day RSI dips while the trend is up: about +0.6%/yr of real timing, concentrated in 1980–1999. It needs daily attention (~15 extra trades a year), and its worst drawdown and worst day are a little deeper.
