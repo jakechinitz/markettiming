@@ -4,7 +4,7 @@ Backtests the dashboard's timing signal driving a book of **S&P 500, 3x daily-re
 Treasuries, T-bills, and optional S&P puts**, and searches for the Pareto-best allocation under a hard cap of
 **60% of the book in 3x**.
 
-Results: **[report/REPORT.md](report/REPORT.md)**.
+Results: **[report/REPORT.md](report/REPORT.md)**. The plan's rule vs the S&P over every period: **[report/PERIODS.md](report/PERIODS.md)**.
 
 ## Setup (once, on your PC)
 
@@ -32,6 +32,7 @@ python study.py                            # regenerate the whole study -> repor
 python nowcast_eval.py                     # score the dashboard's nowcasts out of sample -> report/NOWCAST.md
 python rsi_study.py                        # does an RSI "buy oversold" rule help? -> report/RSI.md (~3 s)
 python frequency_study.py                  # check weekly / twice a month / daily instead of monthly? -> report/FREQUENCY.md
+python periods.py                          # the rule vs the S&P: trailing, decades, eras, rolling, every year -> report/PERIODS.md
 ```
 
 `run.py` also prints the regime the latest data implies and the target book at the next month-end.
