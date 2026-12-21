@@ -38,6 +38,7 @@ python inflation_study.py                  # why levered in 2022? inflation / Fe
 node export_signals.js --explain 2022-03-31 # the score's components on any date
 node export_signals.js --components         # month-end components -> data/components.csv (for signal_study.py)
 python signal_study.py                     # how much signal is in the score itself, apart from the 200-day? -> report/SIGNAL.md
+python alpha_study.py                      # alpha in the score alone? ways to use leverage, an inflation component -> report/ALPHA.md
 ```
 
 `run.py` also prints the regime the latest data implies and the target book at the next month-end.
@@ -107,3 +108,8 @@ python signal_study.py                     # how much signal is in the score its
     - Its information sits at the extremes and is mostly about risk. At ≤ −3 the S&P's next month averaged about 1.5%/yr with a 47% chance of a 10% drop within 3 months; at ≥ +2.5 it averaged 16%/yr with a 6% chance.
     - Since 2000 the valuation and allocation signals have been negative most months, so they act like a constant, not a signal.
     - As a filter on the 200-day the score adds about 0.3%/yr. Unemployment carries it (−0.9%/yr if dropped); VIX and Fed policy slightly hurt.
+12. **The score has some signal of its own, mostly about risk, and no leverage structure beats the plain rule** ([report/ALPHA.md](report/ALPHA.md)).
+    - With no leverage and no 200-day input, de-grossing SPY when the other seven signals sum to −1 or lower: 10.7%/yr, Sharpe 0.51, max DD −35% (always SPY: 10.5%, 0.42, −55%), better than 98% of the same signal shifted in time. Other thresholds do not pass that test, and combining it with the 200-day adds almost nothing to the 200-day.
+    - Month by month the rest of the score does not forecast returns (t = 1.0) but does forecast volatility. It separates months below the 200-day into harmless and dangerous ones; above the 200-day it barely matters.
+    - More leverage buys return and drawdown in proportion (rule at 1.0x / 1.8x / 2.2x risk-on: 11.2% / 14.2% / 15.4% with max DD −33% / −55% / −65%). Using the score as a leverage dial is ahead of the plain rule at the same exposure by a few tenths in most versions, and not out of sample. Score-only tiers, proportional sizing and 3x + Treasuries add nothing.
+    - An inflation component (CPI YoY > 3% → −1, 2–3% → 0, 1–2% → +1) adds 0.3–0.8%/yr to the rule and passes the shifted-history test at 87–97%. It does not change 2022 or the last 5 years. Timed on the real CPI release calendar (`infl_pub` in the panel) rather than the 2-month lag.
