@@ -43,6 +43,7 @@ python alpha_study.py                      # alpha in the score alone? ways to u
 python simple_study.py                     # the simplest rule that works: a ladder from buy-and-hold to the full rule -> report/SIMPLE.md
 python versus_study.py                     # the strategy vs the 200-day rule: what the score adds, on downside measures and crash by crash -> report/VERSUS.md
 python crash_study.py                      # does the score know a real crash from a dip, and when it is over -> report/CRASH.md
+python pareto_study.py                     # return-versus-drawdown frontier over risk-on book, risk-off book, safe asset and signal -> report/PARETO.md
 ```
 
 `run.py` also prints the regime the latest data implies and the target book at the next month-end.
@@ -133,3 +134,7 @@ python crash_study.py                      # does the score know a real crash fr
     - An oracle that knew which breaks were real would make 19.0%. The score is 0 or lower at 12 of the 13 real crashes but also at 20 of the 27 dips.
     - A perfect nowcast, or 1–3 months of foresight on the monthly data, does not improve the rule (14.3–14.6% against 14.9%).
     - It does not call the bottom (re-levering when the score turns up: 11.5–13.4%, drawdowns to −83%), and a positive score at re-entry was followed by weaker returns than a negative one.
+16. **The return-versus-drawdown frontier** ([report/PARETO.md](report/PARETO.md)): 504 versions varying the risk-on book, the risk-off book, the safe asset and the signal.
+    - The frontier is close to a straight line set by the amount of 3x: 12.4%/yr at a −33% worst drawdown with none, 17.2% at −66% with 60%. About 0.9 points of return per 5 points of drawdown.
+    - The strategy is within 0.3 points of it. Five versions beat it on both counts, all by holding Treasuries even while CPI is above 4%, which made 2022 −27% instead of −19%.
+    - Less SPY in the risk-off book and using the score each raised the return in both halves of the history; the score also deepened the drawdowns.
