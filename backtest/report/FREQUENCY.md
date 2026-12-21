@@ -10,6 +10,7 @@ Same rule and books as the dashboard plan: risk-on 60% SPY + 40% 3x; when the S&
 - Weekly with next-day trades: 12.8%–14.2%/yr depending on the weekday (average 13.4%). That's 3.2 switches/yr, mostly whipsaws.
 - Weekly, trading at the check-day close: 12.5%–14.5%/yr (average 13.5%).
 - Last 5 years: weekly averaged 8.9%/yr vs 6.1% monthly. 1990–2008 went the other way: 10.6% vs 12.8%.
+- Twice a month: 13.3%–14.4%/yr depending on the mid-month day (average 13.9%). Best is the 15th: 14.4%.
 - Re-entering weekly but exiting only at month-end: 13.4%–14.6%/yr (average 14.3%).
 - The big max-drawdown cuts all come from one event: getting out before Black Monday 1987 (worst day -33.9% → about −12%). Daily checks do that every time, with max drawdowns of -42% to -45%, but they cost 0.6–1.0 pts/yr. Weekly and twice-monthly checks only do it when the check day happened to fall on Oct 15–16, 1987 (the Thursday, the 15th, and Friday with a same-close trade). That's luck of the calendar, not an edge.
 
@@ -17,8 +18,17 @@ Same rule and books as the dashboard plan: risk-on 60% SPY + 40% 3x; when the S&
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | **Monthly (current rule)** | | | | | | | | | | | | |
 | Month-end close, trade next day | 14.25% | 0.52 | -55.2% | -33.9% | -31% | -33% | -37% | 12.9% | 12.8% | 17.6% | 6.1% | 1.4 |
-| **Twice a month** | | | | | | | | | | | | |
+| **Twice a month (month-end + a mid-month day)** | | | | | | | | | | | | |
+| 5th + month-end | 13.52% | 0.49 | -53.0% | -33.9% | -25% | -37% | -33% | 11.2% | 11.9% | 18.7% | 8.1% | 2.0 |
+| 8th + month-end | 13.98% | 0.51 | -51.9% | -33.9% | -27% | -35% | -28% | 13.2% | 11.8% | 17.3% | 11.8% | 2.2 |
+| 10th + month-end | 13.88% | 0.50 | -53.0% | -33.9% | -30% | -33% | -27% | 12.7% | 12.0% | 17.5% | 9.7% | 2.1 |
+| 12th + month-end | 13.92% | 0.50 | -53.0% | -33.9% | -27% | -35% | -22% | 11.9% | 12.2% | 18.6% | 10.7% | 2.1 |
 | 15th + month-end | 14.40% | 0.53 | -38.8% | -12.3% | -26% | -33% | -29% | 13.4% | 12.6% | 17.6% | 9.8% | 2.1 |
+| 18th + month-end | 14.07% | 0.51 | -56.7% | -33.9% | -25% | -34% | -29% | 12.9% | 12.9% | 16.8% | 8.7% | 2.1 |
+| 20th + month-end | 14.02% | 0.51 | -51.9% | -33.9% | -29% | -36% | -33% | 12.8% | 12.1% | 17.7% | 9.2% | 2.1 |
+| 22nd + month-end | 13.61% | 0.49 | -51.9% | -33.9% | -27% | -41% | -37% | 12.1% | 11.8% | 17.6% | 7.2% | 1.9 |
+| 25th + month-end | 13.31% | 0.48 | -57.1% | -33.9% | -34% | -38% | -40% | 11.4% | 12.0% | 17.4% | 4.7% | 1.9 |
+| _average of the mid-month days_ | 13.86% | 0.50 | -51.9% | | | | -31% | 12.4% | 12.2% | 17.7% | 8.9% | 2.0 |
 | **Weekly, trade next day** | | | | | | | | | | | | |
 | Check Mon | 13.75% | 0.50 | -53.9% | -33.9% | -23% | -36% | -30% | 12.2% | 12.2% | 17.6% | 8.8% | 3.3 |
 | Check Tue | 13.23% | 0.48 | -52.8% | -33.9% | -27% | -31% | -31% | 11.1% | 10.7% | 19.1% | 9.6% | 3.1 |

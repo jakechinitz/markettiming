@@ -21,6 +21,7 @@ OUT = os.path.join(HERE, "report")
 START = "1962-02-01"
 ON, OFF = (.6, .4, 0, 0), (.4, 0, .6, 0)
 DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"]
+MID = [5, 8, 10, 12, 15, 18, 20, 22, 25]
 WINDOWS = {"1962–89": ("1962-02-01", "1989-12-31"), "1990–2008": ("1990-01-01", "2008-12-31"),
            "2009–26": ("2009-01-01", None), "Last 5 yrs": ("2021-12-20", None)}
 
@@ -51,13 +52,15 @@ def every_day(idx):
     return np.ones(len(idx), dtype=bool)
 
 
-def mid_month(idx):
-    """First trading day on or after the 15th."""
-    late = np.asarray(idx.day >= 15)
-    pos = pd.Series(np.arange(len(idx))[late]).groupby(np.asarray(idx.to_period("M"))[late]).first().values
-    m = np.zeros(len(idx), dtype=bool)
-    m[pos] = True
-    return m
+def day_of_month(D):
+    """First trading day on or after the D-th of each month."""
+    def mask(idx):
+        late = np.asarray(idx.day >= D)
+        pos = pd.Series(np.arange(len(idx))[late]).groupby(np.asarray(idx.to_period("M"))[late]).first().values
+        m = np.zeros(len(idx), dtype=bool)
+        m[pos] = True
+        return m
+    return mask
 
 
 def evaluate(p, plan_fn=None, exec_lag=1, band=0.0):
@@ -81,17 +84,18 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     p = build_panel()
     groups = [
-        ("Monthly (current rule)", [("Month-end close, trade next day", evaluate(p))]),
-        ("Twice a month", [("15th + month-end", evaluate(p, checks(mid_month)))]),
-        ("Weekly, trade next day", [(f"Check {d}", evaluate(p, checks(weekday(k)))) for k, d in enumerate(DAYS)]),
-        ("Weekly, trade at the check-day close", [(f"Check {d}", evaluate(p, checks(weekday(k)), 0)) for k, d in enumerate(DAYS)]),
-        ("Weekly re-entry only (exits wait for month-end)", [(f"Check {d}", evaluate(p, checks(weekday(k), "reentry"))) for k, d in enumerate(DAYS)]),
+        ("Monthly (current rule)", [("Month-end close, trade next day", evaluate(p))], None),
+        ("Twice a month (month-end + a mid-month day)", [(f"{D}{'nd' if D % 10 == 2 and D != 12 else 'th'} + month-end", evaluate(p, checks(day_of_month(D)))) for D in MID], "mid-month days"),
+        ("Weekly, trade next day", [(f"Check {d}", evaluate(p, checks(weekday(k)))) for k, d in enumerate(DAYS)], "five weekdays"),
+        ("Weekly, trade at the check-day close", [(f"Check {d}", evaluate(p, checks(weekday(k)), 0)) for k, d in enumerate(DAYS)], "five weekdays"),
+        ("Weekly re-entry only (exits wait for month-end)", [(f"Check {d}", evaluate(p, checks(weekday(k), "reentry"))) for k, d in enumerate(DAYS)], "five weekdays"),
         ("Daily", [("Both ways", evaluate(p, checks(every_day))),
                    ("Exits only (re-enter at month-end)", evaluate(p, checks(every_day, "exit"))),
-                   ("Re-entry only (exit at month-end)", evaluate(p, checks(every_day, "reentry")))]),
-        ("With a 2% band around the 200-day", [("Monthly", evaluate(p, band=0.02)), ("Weekly (Fri)", evaluate(p, checks(weekday(4)), band=0.02))]),
+                   ("Re-entry only (exit at month-end)", evaluate(p, checks(every_day, "reentry")))], None),
+        ("With a 2% band around the 200-day", [("Monthly", evaluate(p, band=0.02)), ("Weekly (Fri)", evaluate(p, checks(weekday(4)), band=0.02))], None),
     ]
     base = groups[0][1][0][1]
+    tw = groups[1][1]
 
     def avg(rows, k):
         return float(np.mean([m[k] for _, m in rows]))
@@ -111,6 +115,8 @@ def main():
          f"(average {pct(avg(wk0, 'cagr'))}).",
          f"- Last 5 years: weekly averaged {pct(avg(wk, 'Last 5 yrs'))}/yr vs {pct(base['Last 5 yrs'])} monthly. "
          f"1990–2008 went the other way: {pct(avg(wk, '1990–2008'))} vs {pct(base['1990–2008'])}.",
+         f"- Twice a month: {pct(min(m['cagr'] for _, m in tw))}–{pct(max(m['cagr'] for _, m in tw))}/yr depending on the "
+         f"mid-month day (average {pct(avg(tw, 'cagr'))}). Best is the 15th: {pct(groups[1][1][MID.index(15)][1]['cagr'])}.",
          f"- Re-entering weekly but exiting only at month-end: {pct(min(m['cagr'] for _, m in re))}–{pct(max(m['cagr'] for _, m in re))}/yr "
          f"(average {pct(avg(re, 'cagr'))}).",
          f"- The big max-drawdown cuts all come from one event: getting out before Black Monday 1987 (worst day "
@@ -122,14 +128,14 @@ def main():
          "trade). That's luck of the calendar, not an edge.\n",
          "| Variant | CAGR | Sharpe | Max DD | Worst day | 2000–02 | 2008 | 2022 | 1962–89 | 1990–2008 | 2009–26 | Last 5 yrs | Switches/yr |",
          "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
-    for gname, rows in groups:
+    for gname, rows, avg_label in groups:
         L.append(f"| **{gname}** |" + " |" * 12)
         for label, m in rows:
             L.append(f"| {label} | {pct(m['cagr'], 2)} | {m['sharpe']:.2f} | {pct(m['maxdd'])} | {pct(m['worst_day'])} | "
                      f"{pct(m['dd_2000-02'], 0)} | {pct(m['dd_2008'], 0)} | {pct(m['dd_2022'], 0)} | {pct(m['1962–89'])} | "
                      f"{pct(m['1990–2008'])} | {pct(m['2009–26'])} | {pct(m['Last 5 yrs'])} | {m['switches']:.1f} |")
-        if len(rows) == 5:
-            L.append(f"| _average of the five weekdays_ | {pct(avg(rows, 'cagr'), 2)} | {avg(rows, 'sharpe'):.2f} | {pct(avg(rows, 'maxdd'))} | | | | "
+        if avg_label:
+            L.append(f"| _average of the {avg_label}_ | {pct(avg(rows, 'cagr'), 2)} | {avg(rows, 'sharpe'):.2f} | {pct(avg(rows, 'maxdd'))} | | | | "
                      f"{pct(avg(rows, 'dd_2022'), 0)} | {pct(avg(rows, '1962–89'))} | {pct(avg(rows, '1990–2008'))} | "
                      f"{pct(avg(rows, '2009–26'))} | {pct(avg(rows, 'Last 5 yrs'))} | {avg(rows, 'switches'):.1f} |")
     open(os.path.join(OUT, "FREQUENCY.md"), "w").write("\n".join(L) + "\n")
