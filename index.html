@@ -206,7 +206,7 @@
                                 <tr><td>Composite ≤ -2, below 200d MA</td><td class="signal-bearish">Crisis</td><td>40%</td></tr>
                             </tbody>
                         </table>
-                        <p class="lag-note">The 200-day moving average acts as a trend gate: the model only de-risks below 80% when both the composite score is non-positive and the market's trend is broken. In the backtest, z-score bands for VIX/CAPE/P/IE/allocation are computed using only data available up to each historical point — no look-ahead bias.</p>
+                        <p class="lag-note">The 200-day moving average acts as a trend gate: the model only de-risks below 80% when both the composite score is non-positive and the market's trend is broken. With the <strong>2% re-entry band</strong> option ticked, a broken trend stays broken until a month-end close is more than 2% above the 200-day MA, which avoids flipping back and forth when the S&P hovers around the line. In the backtest, z-score bands for VIX/CAPE/P/IE/allocation are computed using only data available up to each historical point — no look-ahead bias.</p>
                     </div>
                 </div>
 
@@ -214,6 +214,7 @@
                     <div class="advanced-options-grid">
                         <label class="toggle-item"><input type="checkbox" id="full_100"> <span><strong>100% when not reducing</strong><br>Stay at 100% equity unless score triggers defensive positioning. Removes the 80% cautious tier.</span></label>
                         <label class="toggle-item"><input type="checkbox" id="put_hedge"> <span><strong>Put hedge</strong><br>Buy 6-month puts at ~17.5% OTM using 3% of portfolio when below 200d MA. Trigger at score ≤ <select id="put_hedge_threshold" style="width:50px"><option value="0">0</option><option value="-1">-1</option><option value="-2">-2</option></select>. Cost modeled via Black-Scholes with VIX + 25% skew premium. Sell when ITM.</span></label>
+                        <label class="toggle-item"><input type="checkbox" id="reentry_band"> <span><strong>2% re-entry band</strong><br>Once a month-end close is below the 200d MA, "below 200d MA" stays in force until a month-end close is more than 2% above it. Cuts whipsaws around the line. The +1/-1 trend signal in the score is unchanged.</span></label>
                     </div>
                 </div>
 

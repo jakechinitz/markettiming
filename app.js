@@ -150,6 +150,7 @@ function renderUnifiedDataTable() {
         'Mo Return', 'Strategy', 'Buy&Hold',
     ];
 
+    const toggles = Strategy.getActiveToggles();
     let strategyValue = 10000;
     let buyHoldValue = 10000;
     let prevSP = null;
@@ -173,7 +174,8 @@ function renderUnifiedDataTable() {
         // applied to the FOLLOWING month's return in the backtest.
         const dateStr = sp?.date || unemp?.date || cape?.date || (ym + '-01');
         const lagged = Strategy.computeLaggedScore(dateStr);
-        const trendSignal = lagged.context.trend ?? 0;
+        // Regime/allocation follow the 2% re-entry band when that option is ticked
+        const trendSignal = Strategy.gatedTrend(lagged.context.trend ?? 0, sp ? sp.date : null, toggles);
 
         let sigTrend = '', sigUnemp = '', sigVix = '', sigCape = '', sigPie = '', sigAlloc = '', sigYC = '', sigFed = '';
         let scoreStr = '', regimeStr = '', allocPctStr = '';
@@ -288,7 +290,7 @@ function renderUnifiedDataTable() {
             fmtSig(cur.trend), fmtSig(cur.unemployment), fmtSig(cur.vix), fmtSig(cur.cape),
             fmtSig(cur.pie), fmtSig(cur.allocation), fmtSig(cur.yieldCurve), fmtSig(cur.fedPolicy),
             cur.composite.toFixed(1), cur.regime || '',
-            Math.round(Strategy.scoreToAllocation(cur.composite, cur.trend ?? 0, false) * 100) + '%',
+            Math.round(Strategy.scoreToAllocation(cur.composite, cur.trendGate ?? cur.trend ?? 0, false) * 100) + '%',
             '', '', '',
         ]);
     }
