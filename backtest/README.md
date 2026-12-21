@@ -134,7 +134,8 @@ python pareto_study.py                     # return-versus-drawdown frontier ove
     - An oracle that knew which breaks were real would make 19.0%. The score is 0 or lower at 12 of the 13 real crashes but also at 20 of the 27 dips.
     - A perfect nowcast, or 1–3 months of foresight on the monthly data, does not improve the rule (14.3–14.6% against 14.9%).
     - It does not call the bottom (re-levering when the score turns up: 11.5–13.4%, drawdowns to −83%), and a positive score at re-entry was followed by weaker returns than a negative one.
-16. **The return-versus-drawdown frontier** ([report/PARETO.md](report/PARETO.md)): 504 versions varying the risk-on book, the risk-off book, the safe asset and the signal.
-    - The frontier is close to a straight line set by the amount of 3x: 12.4%/yr at a −33% worst drawdown with none, 17.2% at −66% with 60%. About 0.9 points of return per 5 points of drawdown.
-    - The strategy is within 0.3 points of it. Five versions beat it on both counts, all by holding Treasuries even while CPI is above 4%, which made 2022 −27% instead of −19%.
-    - Less SPY in the risk-off book and using the score each raised the return in both halves of the history; the score also deepened the drawdowns.
+16. **The return-versus-drawdown frontier** ([report/PARETO.md](report/PARETO.md)): 504 versions varying the risk-on book, the risk-off book, the safe asset and the signal. Drawdowns are the worst at any point on daily closes.
+    - The frontier is close to a straight line set by the amount of 3x: about 0.9 points of return per 5 points of worst drawdown. Sharpe (0.54–0.57) and Sortino (0.74–0.80) barely move along the strategy's leverage ladder; SPY is 0.42 and 0.59.
+    - The strategy's worst drawdown is −55% (October 1987) and −37% outside 1987 (SPY: −55% both ways). With 60% in 3x: 16.3%/yr, −65% and −45%.
+    - 1987 is not the only route to the worst case: the strategy's risk-on book held through February–March 2020 with no exit loses 51%.
+    - The strategy is within 0.3 points of the frontier. Less SPY in the risk-off book and using the score each raised the return in both halves of the history.
