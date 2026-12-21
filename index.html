@@ -260,6 +260,20 @@
                 <h2>About This Dashboard</h2>
 
                 <div class="about-card">
+                    <h3>The Trading Rule (Rule D)</h3>
+                    <p>The rule the research backtest settled on. It is checked once a month at the month-end close, and any trade is made the next day.</p>
+                    <p><strong>Normal book:</strong> 60% S&amp;P 500 + 40% 3x daily-leveraged S&amp;P 500 (1.8x exposure).</p>
+                    <p><strong>Defensive book:</strong> 40% S&amp;P 500 + 60% intermediate Treasuries (T-bills instead while CPI inflation is above 4%).</p>
+                    <p><strong>Go defensive</strong> when the S&amp;P 500 closes the month below its 200-day average <em>and</em> the composite score is 0 or lower.</p>
+                    <p><strong>Return to the normal book</strong> when a month-end close is more than 2% above the 200-day average, or the score turns positive.</p>
+                    <p><strong>Backtest, 1962 to December 2026:</strong> 14.9% a year against 10.5% for the S&amp;P 500; Sharpe 0.55 against 0.42; Sortino 0.76 against 0.59; worst calendar year −25% against −37%. It was ahead of the S&amp;P 500 in all 7 decades and in 87% of 10-year stretches, and its worst 10 years returned +4.9% a year (S&amp;P 500: −3.4%). The 3x fund is modelled as three times the daily return less financing on the borrowed part (fed funds + 0.75%) and a 0.91% expense ratio, with 5 basis points per trade.</p>
+                    <p><strong>Limits:</strong> the worst drawdown is −55%, the same as holding the S&amp;P 500. It comes from October 1987, a crash from above the 200-day average that no month-end rule sees coming; only a smaller 3x position reduces it. Over the last 5 years the rule returned 11.0% a year against 11.4% for the S&amp;P 500.</p>
+                    <p><strong>Where the return comes from:</strong> mostly the 200-day switch, which keeps the leverage out of volatile markets. The same rule without the score returns 14.5% a year. The score adds about 0.5 points by keeping the book levered through dips that were not bear markets: when the score was above 0 at a break below the 200-day, the S&amp;P 500 fell 3.6% further on average and never more than 11%.</p>
+                    <p><strong>Tested and not adopted:</strong> acting on a perfect nowcast of the monthly data, re-levering when the score turns up before the 200-day recovers, a lower score threshold, and moving entirely to Treasuries when the score is very negative at the break. Details: <a href="https://github.com/jakechinitz/markettiming/blob/HEAD/backtest/report/SIMPLE.md" target="_blank" rel="noopener noreferrer">the rule ladder</a>, <a href="https://github.com/jakechinitz/markettiming/blob/HEAD/backtest/report/VERSUS.md" target="_blank" rel="noopener noreferrer">with and without the score</a>, <a href="https://github.com/jakechinitz/markettiming/blob/HEAD/backtest/report/CRASH.md" target="_blank" rel="noopener noreferrer">crashes and recoveries</a>.</p>
+                    <p>The Strategy tab shows a separate, unlevered allocation model (100% / 80% / 60% / 40% equity) built from the same signals. Its "2% re-entry band" option applies the same re-entry test as this rule.</p>
+                </div>
+
+                <div class="about-card">
                     <h3>1. Average Investor Equity Allocation</h3>
                     <p>From Jesse Livermore's <a href="https://www.philosophicaleconomics.com/2013/12/the-single-greatest-predictor-of-future-stock-market-returns/" target="_blank">Philosophical Economics</a>: the percentage of financial assets that U.S. households allocate to equities is the single best predictor of subsequent 10-year real returns. The metric comes from the Federal Reserve's Z.1 Flow of Funds report.</p>
                     <p><strong>Formula:</strong> Equity Allocation = Household Equity Holdings / (Equity Holdings + Debt Securities + Deposits + Other Financial Assets)</p>
