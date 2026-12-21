@@ -21,7 +21,16 @@ const Strategy = {
             description: 'Buy 6-month puts at ~17.5% OTM using 3% of portfolio when composite score falls to chosen threshold (below 200d MA required). Sell when ITM.',
             select: { id: 'put_hedge_threshold', label: 'Trigger at score ≤', options: [0, -1, -2], default: 0 },
         },
+        {
+            id: 'reentry_band',
+            label: '2% re-entry band',
+            description: 'Once a month-end close is below the 200-day MA, the trend gate stays "below" until a month-end close is more than 2% above it. The +1/-1 trend signal inside the score is unchanged.',
+        },
     ],
+
+    // Re-entry band: how far above the 200-day MA a month-end close must be
+    // before a broken trend counts as repaired (reentry_band toggle).
+    REENTRY_BAND: 0.02,
 
     // ─── Black-Scholes put pricing ─────────────────────────────────────
 
@@ -74,6 +83,40 @@ const Strategy = {
         return active;
     },
 
+    // ─── Trend gate with a re-entry band ───────────────────────────────
+    //
+    // The plain gate is "S&P above its 200-day MA". With the band, the gate is
+    // a state read at month-end closes (the newest month uses the latest close):
+    //   above → below  when the close is not above the MA
+    //   below → above  only when the close is more than REENTRY_BAND above the MA
+    // Returns { 'YYYY-MM': { gate: +1|-1, level } }, level = close needed to re-enter.
+    trendGateMap() {
+        const sp = DataStore.processed.sp500 || [];
+        const stamp = sp.length ? sp.length + '|' + sp[sp.length - 1].date : '';
+        if (this._gateCache && this._gateCache.stamp === stamp) return this._gateCache.map;
+
+        const map = {};
+        let below = null;
+        DataStore.getMonthlyValues(sp).forEach(d => {
+            if (d.ma200 === null || d.ma200 === undefined) return;
+            const level = d.ma200 * (1 + this.REENTRY_BAND);
+            if (below === null) below = !(d.value > d.ma200);
+            else if (below && d.value > level) below = false;
+            else if (!below && !(d.value > d.ma200)) below = true;
+            map[d.date.substring(0, 7)] = { gate: below ? -1 : 1, level };
+        });
+        this._gateCache = { stamp, map };
+        return map;
+    },
+
+    // The trend used to pick the regime/allocation: the raw +1/-1 signal, or
+    // the banded state for that month when the reentry_band toggle is on.
+    gatedTrend(rawTrend, dateStr, toggles) {
+        if (!toggles || !toggles.reentry_band || !dateStr) return rawTrend;
+        const g = this.trendGateMap()[dateStr.substring(0, 7)];
+        return g ? g.gate : rawTrend;
+    },
+
     initAdvancedControls() {
         if (this.controlsInitialized) return;
         const root = document.getElementById('strategy-advanced-options');
@@ -84,6 +127,7 @@ const Strategy = {
             this.renderSignals(signals);
             this.renderStrategyChart();
             this.renderBacktest();
+            if (typeof renderUnifiedDataTable === 'function') renderUnifiedDataTable();
         });
 
         this.controlsInitialized = true;
@@ -281,8 +325,11 @@ const Strategy = {
         signals.composite = validSignals.reduce((sum, c) => sum + signals[c], 0);
         signals.maxPossible = validSignals.length;
 
-        const trendSignal = signals.trend ?? 0;
+        const rawTrend = signals.trend ?? 0;
         const toggles = this.getActiveToggles();
+        // Regime/allocation gate: the raw trend, or the banded state (reentry_band toggle).
+        // The trend signal inside the composite stays raw either way.
+        const trendSignal = this.gatedTrend(rawTrend, sp ? sp.date : null, toggles);
         const baseAlloc = this.scoreToAllocation(signals.composite, trendSignal, toggles.full_100);
         const realizedVol = sp ? this.getRealizedVolAtDate(sp.date) : null;
         const context = {
@@ -295,10 +342,21 @@ const Strategy = {
             pieSignal: signals.pie,
         };
         signals.regime = this.scoreToRegime(signals.composite, trendSignal);
-        signals.equityPctBase = Math.round(baseAlloc * 100);
+        signals.trendGate = trendSignal;
+        signals.equityPctBase = Math.round(this.scoreToAllocation(signals.composite, rawTrend, false) * 100);
         signals.equityPct = Math.round(baseAlloc * 100);
         signals.adjustmentNotes = [];
         signals.realizedVol = realizedVol;
+
+        if (toggles.reentry_band && sp && trendSignal === -1) {
+            const g = this.trendGateMap()[sp.date.substring(0, 7)];
+            if (g) {
+                const fmt = v => v.toLocaleString(undefined, { maximumFractionDigits: 0 });
+                signals.adjustmentNotes.push(rawTrend === 1
+                    ? `2% re-entry band: the S&P (${fmt(sp.value)}) is back above its 200-day MA but not yet 2% above it, so the trend still counts as broken. Re-entry needs a month-end close above ${fmt(g.level)}.`
+                    : `2% re-entry band: re-entry needs a month-end close above ${fmt(g.level)} (200-day MA + 2%).`);
+            }
+        }
 
         // Put hedge recommendation for current signals
         const putThreshold = toggles.put_hedge_threshold ?? 0;
@@ -596,7 +654,7 @@ const Strategy = {
             const ret = (currPrice - prevPrice) / prevPrice;
 
             const lagged = this.computeLaggedScore(monthly[i - 1].date);
-            const trendSignal = lagged.context.trend ?? 0;
+            const trendSignal = this.gatedTrend(lagged.context.trend ?? 0, monthly[i - 1].date, toggles);
             const baseAlloc = this.scoreToAllocation(lagged.score, trendSignal, toggles.full_100);
 
             strategyValue *= (1 + ret * baseAlloc);
