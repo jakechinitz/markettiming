@@ -74,6 +74,7 @@ async function loadAllData() {
         Strategy.renderSignals(signals);
         Strategy.renderStrategyChart();
         Strategy.renderBacktest();
+        Strategy.renderRules(signals);
 
         // Populate data table
         populateDataTable();

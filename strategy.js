@@ -117,6 +117,148 @@ const Strategy = {
         return g ? g.gate : rawTrend;
     },
 
+    // ─── The leveraged strategy ────────────────────────────────────────
+    //
+    // Checked at each month-end close, traded the next day:
+    //   normal book     60% S&P 500 + 40% 3x S&P 500
+    //   defensive book  40% S&P 500 + 60% Treasuries (T-bills while known CPI inflation > 4%)
+    // Defensive when the trend gate is broken and the lag-aware score is 0 or lower.
+    // The reentry_band option decides which trend gate is used.
+    LEVERAGED: { NORMAL: '60% S&P 500 + 40% 3x S&P 500', TBILL_ABOVE: 4 },
+
+    leveragedDefensiveBook(dateStr) {
+        const cpi = DataStore.getLaggedValue('cpi', dateStr, CONFIG.PUB_LAG.CPI);
+        const inflation = cpi && cpi.inflationRate != null ? cpi.inflationRate : null;
+        const safe = inflation !== null && inflation > this.LEVERAGED.TBILL_ABOVE ? 'T-bills' : 'Treasuries';
+        return { book: `40% S&P 500 + 60% ${safe}`, safe, inflation };
+    },
+
+    // The strategy's reading at one S&P data point (a month-end close, or the latest close).
+    leveragedDecision(point, toggles) {
+        const band = !!(toggles && toggles.reentry_band);
+        const rawGate = point.value > point.ma200 ? 1 : -1;
+        const gate = this.gatedTrend(rawGate, point.date, toggles);
+        const score = this.computeLaggedScore(point.date).score;
+        const defensive = gate === -1 && score <= 0;
+        const def = this.leveragedDefensiveBook(point.date);
+        return {
+            date: point.date, close: point.value, ma200: point.ma200,
+            rel: point.value / point.ma200 - 1,
+            gate, band, score, defensive,
+            level: point.ma200 * (band ? 1 + this.REENTRY_BAND : 1),
+            book: defensive ? def.book : this.LEVERAGED.NORMAL,
+            defensiveBook: def.book, safe: def.safe, inflation: def.inflation,
+        };
+    },
+
+    // inForce: decided at the last completed month-end close. latest: the same test at the
+    // newest close, which becomes the decision if that close is the month's last.
+    leveragedCall(toggles) {
+        const sp = (DataStore.processed.sp500 || []).filter(d => d.ma200 !== null && d.ma200 !== undefined);
+        const monthly = DataStore.getMonthlyValues(sp);
+        if (monthly.length < 2) return null;
+        return {
+            inForce: this.leveragedDecision(monthly[monthly.length - 2], toggles),
+            latest: this.leveragedDecision(monthly[monthly.length - 1], toggles),
+        };
+    },
+
+    renderLeveragedCall(signals) {
+        const el = document.getElementById('strategy-call');
+        if (!el) return;
+        const toggles = this.getActiveToggles();
+        const call = this.leveragedCall(toggles);
+        if (!call) { el.innerHTML = '<p class="no-data">Load data to see the current call</p>'; return; }
+
+        const num = v => v.toLocaleString('en-US', { maximumFractionDigits: 0 });
+        const day = d => new Date(d + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+        const month = d => new Date(d + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
+        const sc = v => (v > 0 ? '+' : '') + v;
+        const where = d => {
+            let t = `S&P ${num(d.close)}, ${Math.abs(d.rel * 100).toFixed(1)}% ${d.rel >= 0 ? 'above' : 'below'} its 200-day average (${num(d.ma200)})`;
+            if (d.gate === -1 && d.rel > 0) t += ', not yet 2% above it';
+            return t;
+        };
+        const name = d => d.defensive ? 'Defensive' : 'Levered';
+        const { inForce: a, latest: b } = call;
+
+        let next;
+        if (b.defensive) {
+            next = `Back to ${this.LEVERAGED.NORMAL} when a month-end close is above <strong>${num(b.level)}</strong> (${b.band ? '200-day average + 2%' : 'the 200-day average'}), or the score is above 0.`;
+        } else if (b.gate === -1) {
+            next = `The trend is broken and only the score (${sc(b.score)}) keeps the book levered. It goes to ${b.defensiveBook} if the score is 0 or lower at a month-end before a close above <strong>${num(b.level)}</strong>.`;
+        } else {
+            next = `Goes to ${b.defensiveBook} when a month-end close is below the 200-day average (now <strong>${num(b.ma200)}</strong>) with the score at 0 or lower.`;
+        }
+
+        const nowcast = signals && signals.composite !== undefined && signals.composite !== b.score
+            ? ` (${sc(signals.composite)} with nowcasts)` : '';
+        const changes = a.defensive !== b.defensive
+            ? ` <strong>This differs from the call in force</strong>: if it holds at the ${month(b.date)} month-end close, switch to ${b.book} the next day.` : '';
+        const safeNote = (a.defensive || b.defensive) && b.inflation !== null
+            ? `<div class="call-line">CPI inflation is ${b.inflation.toFixed(Math.abs(b.inflation - this.LEVERAGED.TBILL_ABOVE) < 0.1 ? 2 : 1)}% on published data; the 60% goes to T-bills instead of Treasuries while it is above ${this.LEVERAGED.TBILL_ABOVE}%.</div>` : '';
+        const optionNote = b.band
+            ? ''
+            : '<div class="call-line call-warn">The 2% re-entry band is unticked, so this uses a plain cross of the 200-day average. The backtested strategy uses the band.</div>';
+
+        el.innerHTML = `
+            <div class="call-head">
+                <h3>Leveraged Strategy: Current Call</h3>
+                <span class="call-badge ${a.defensive ? 'defensive' : 'levered'}">${name(a)}</span>
+            </div>
+            <div class="call-hold">Hold ${a.book}</div>
+            <div class="call-line">Set at the <strong>${day(a.date)}</strong> close: ${where(a)}; score ${sc(a.score)}.</div>
+            <div class="call-line">At the latest close (<strong>${day(b.date)}</strong>): <strong>${name(b)}</strong>. ${where(b)}; score ${sc(b.score)} on published data${nowcast}.${changes}</div>
+            <div class="call-line">Next check: the ${month(b.date)} month-end close. ${next}</div>
+            ${safeNote}${optionNote}`;
+    },
+
+    // The allocation table and its note, rebuilt from the ticked options.
+    renderAllocationModel(signals) {
+        const body = document.getElementById('allocation-rows');
+        if (!body) return;
+        const toggles = this.getActiveToggles();
+        const sp = DataStore.getLatest('sp500');
+        const defBook = this.leveragedDefensiveBook(sp ? sp.date : new Date().toISOString().substring(0, 10)).book;
+        const broken = toggles.reentry_band ? 'trend broken' : 'below 200d MA';
+        const intact = toggles.reentry_band ? 'trend intact' : 'above 200d MA';
+        const rows = [
+            ['Composite &gt; 0', 'Bullish', 'signal-bullish', '100%', this.LEVERAGED.NORMAL],
+            [`Composite ≤ 0, ${intact}`, 'Cautious', 'signal-neutral', toggles.full_100 ? '100%' : '80%', this.LEVERAGED.NORMAL],
+            [`Composite ≤ 0, ${broken}`, 'Defensive', 'signal-bearish', '60%', defBook],
+            [`Composite ≤ -2, ${broken}`, 'Crisis', 'signal-bearish', '40%', defBook],
+        ];
+        const regime = signals ? signals.regime : null;
+        body.innerHTML = rows.map(r => `
+            <tr class="${r[1] === regime ? 'current-row' : ''}">
+                <td>${r[0]}</td>
+                <td class="${r[2]}">${r[1]}${r[1] === regime ? ' <span class="now-tag">NOW</span>' : ''}</td>
+                <td>${r[3]}</td>
+                <td>${r[4]}</td>
+            </tr>`).join('');
+
+        const note = document.getElementById('allocation-note');
+        if (!note) return;
+        const parts = [];
+        parts.push(toggles.reentry_band
+            ? '<strong>Trend:</strong> once a month-end close is below the 200-day MA, the trend counts as broken until a month-end close is more than 2% above it (2% re-entry band).'
+            : '<strong>Trend:</strong> the S&amp;P 500 against its 200-day MA (2% re-entry band off).');
+        parts.push(toggles.full_100
+            ? 'The 80% cautious tier is off: equity stays at 100% until the trend breaks with the score at 0 or lower.'
+            : 'Equity only goes below 80% when the score is 0 or lower and the trend is broken.');
+        if (toggles.put_hedge) {
+            parts.push(`<strong>Put hedge:</strong> ${(this.PUT_HEDGE.PREMIUM_PCT * 100).toFixed(0)}% of the portfolio in 6-month puts about ${(this.PUT_HEDGE.STRIKE_OTM * 100).toFixed(1)}% out of the money while the score is ≤ ${toggles.put_hedge_threshold ?? 0} and the trend is broken.`);
+        }
+        parts.push('The leveraged strategy uses the same conditions at month-end closes on published data, so its call above can differ from the row marked NOW, which uses today\'s nowcast reading.');
+        parts.push('In the backtest, z-score bands for VIX/CAPE/P/IE/allocation use only data available up to each historical point.');
+        note.innerHTML = parts.join(' ');
+    },
+
+    renderRules(signals) {
+        this.renderLeveragedCall(signals);
+        this.renderAllocationModel(signals);
+    },
+
     initAdvancedControls() {
         if (this.controlsInitialized) return;
         const root = document.getElementById('strategy-advanced-options');
@@ -127,6 +269,7 @@ const Strategy = {
             this.renderSignals(signals);
             this.renderStrategyChart();
             this.renderBacktest();
+            this.renderRules(signals);
             if (typeof renderUnifiedDataTable === 'function') renderUnifiedDataTable();
         });
 

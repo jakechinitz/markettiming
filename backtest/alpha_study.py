@@ -17,6 +17,7 @@ Needs data/components.csv (node export_signals.js --components).
     python alpha_study.py      -> report/ALPHA.md      (about 3 minutes)
 """
 import os
+import re
 import numpy as np
 import pandas as pd
 
@@ -31,6 +32,23 @@ ERAS = [("1962–89", "1962-02-01", "1989-12-31"), ("1990–2008", "1990-01-01",
 HALVES = [("1962–93", "1962-02-01", "1993-12-31"), ("1994–2026", "1994-01-01", None)]
 COL = {k: i for i, k in enumerate(KEYS + ["infl"])}      # columns of the month-end component matrix
 FLOOR = 0.4                                               # defensive book: 40% SPY + 60% Treasuries
+
+
+def relabel(text, names):
+    """The studies are written with one-letter working labels; the reports name the rules instead.
+    names: {"D": "the strategy", ...}. A name is capitalised at the start of a line, table cell, bold run or sentence."""
+    def sub(name):
+        def f(m):
+            pre = m.string[:m.start()]
+            first = re.search(r"(^|\n|\|\s*|\*\*\s*|\.\s+|^-\s+|\n-\s+|#\s+)$", pre)
+            return name[0].upper() + name[1:] if first else name
+        return f
+    for letter, name in names.items():
+        text = re.sub(rf"\b[Rr]ule {letter}\b", sub(name), text)
+        text = re.sub(rf"(?<![\w'’])\b{letter}\b(?![\w→])(?!\.\*\*)", sub(name), text)
+        text = re.sub(rf"\*\*{letter}\.\*\*", "**" + name[0].upper() + name[1:] + ".**", text)
+        text = re.sub(rf"(?<=→){letter}\b", name, text)
+    return text
 
 
 def pct(x, d=1):
