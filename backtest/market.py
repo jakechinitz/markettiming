@@ -81,6 +81,11 @@ def build_panel():
     cpi = cpi.asfreq("MS")                                   # one row per month: a missing print (Oct 2025) becomes NaN
     cpi = np.exp(np.log(cpi).interpolate(limit_area="inside"))   # ...and is filled log-linearly
     infl = (cpi / cpi.shift(12) - 1)                         # year-over-year by DATE, not by row
+    # ...and on the real release calendar: month M's CPI comes out in the middle of month M+1 (the 20th is used here,
+    # later than BLS has published in recent decades), so a month-end decision knows the prior month's figure
+    infl_pub = infl.copy()
+    infl_pub.index = infl_pub.index + pd.DateOffset(months=1, days=19)
+    infl_pub = infl_pub.reindex(idx, method="ffill")
     infl.index = infl.index + pd.DateOffset(months=2)
     infl = infl.reindex(idx, method="ffill")
 
@@ -90,7 +95,7 @@ def build_panel():
         "ff": dff.shift(1), "vix": vix, "vix_real": vix_real,
         "score": sig["score"], "score_strict": sig["score_strict"], "trend": sig["trend"],
         "score_val30": sig.get("score_val30"), "score_val30a": sig.get("score_val30a"),
-        "infl": infl,
+        "infl": infl, "infl_pub": infl_pub,
     })
     panel.attrs["vix_proxy_beta"] = beta.tolist()
     return panel
