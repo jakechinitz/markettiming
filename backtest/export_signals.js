@@ -95,6 +95,49 @@ function statsFor(windows) {
     };
 }
 
+// Per-signal breakdown of Strategy.computeLaggedScore for one date (same lags, stats and rules).
+function components(d) {
+    const S = Strategy, P = CONFIG.PUB_LAG, L = (name, lag) => DataStore.getLaggedValue(name, d, lag);
+    if (!S._backtestStats) S._backtestStats = statsFor();
+    const st = S._backtestStats, c = {};
+    const sp = L('sp500', P.SP500);
+    if (sp && sp.ma200 !== null) c.trend = sp.value > sp.ma200 ? 1 : -1;
+    const u = L('unemployment', P.UNEMPLOYMENT);
+    if (u && u.ma12 !== null) { const g = u.value - u.ma12; c.unemp = g < 0 ? 1 : (g >= 0.5 ? -2 : -1); }
+    const z = (name, key, lag, w) => {
+        const x = L(name, lag); if (!x) return undefined;
+        const s = st[key][x.date.substring(0, 7)];
+        return s ? S.classifyByZScore(x.value, s).signal * w : undefined;
+    };
+    c.vix = z('vix', 'vixRolling', P.VIX, 1);
+    c.cape = z('cape', 'cape', P.CAPE, 0.5);
+    c.pie = z('pie', 'pie', P.PIE ?? P.CAPE, 0.5);
+    c.alloc = z('equityAlloc', 'alloc', P.EQUITY_ALLOC, 1);
+    const yc = L('yieldCurve', P.YIELD_CURVE);
+    if (yc) c.curve = yc.value > CONFIG.STRATEGY.YIELD_CURVE_INVERSION ? 1 : -1;
+    const fed = L('fedFunds', P.FED_FUNDS), prior = L('fedFunds', P.FED_FUNDS + 3), cpi = L('cpi', P.CPI);
+    if (fed) {
+        const ul = L('unemployment', P.UNEMPLOYMENT);
+        c.fed = S.classifyFedPolicy(fed.value, prior ? prior.value : null, cpi ? cpi.inflationRate : null,
+            !!(ul && ul.ma12 !== null && ul.value > ul.ma12)).signal;
+    }
+    const total = Object.values(c).filter(v => v !== undefined).reduce((a, b) => a + b, 0);
+    return { c, total, vsMa: sp ? sp.value / sp.ma200 - 1 : null, cpi: cpi ? cpi.inflationRate : null,
+             ff: fed ? fed.value : null, ffPrior: prior ? prior.value : null };
+}
+
+function explain(dates) {
+    const keys = ['trend', 'unemp', 'vix', 'cape', 'pie', 'alloc', 'curve', 'fed'];
+    console.log(['date', 'S&P vs 200d', ...keys, 'score', 'CPI yoy (known)', 'fed funds (3m ago)'].join('\t'));
+    for (const d of dates) {
+        const r = components(d), check = Strategy.computeLaggedScore(d).score;
+        if (Math.abs(check - r.total) > 1e-9) throw new Error(`${d}: breakdown ${r.total} != tool score ${check}`);
+        const f = v => (v === undefined ? '·' : (v > 0 ? '+' : '') + v);
+        console.log([d, (100 * r.vsMa).toFixed(1) + '%', ...keys.map(k => f(r.c[k])), f(r.total),
+            r.cpi == null ? '' : Number(r.cpi).toFixed(1) + '%', `${r.ff} (${r.ffPrior})`].join('\t'));
+    }
+}
+
 function scoreAll(dates, lagOverrides, windows) {
     const saved = { ...CONFIG.PUB_LAG };
     Object.assign(CONFIG.PUB_LAG, lagOverrides || {});
@@ -111,6 +154,11 @@ function scoreAll(dates, lagOverrides, windows) {
     console.log(`loaded ${res.loadedCount}/${res.total}`);
     for (const [k, s] of Object.entries(DataStore.status)) console.log(`  ${k}: ${s.ok ? 'OK ' + (s.count ?? '') : 'FAIL ' + s.error}`);
     if (res.failedCount) throw new Error('some series failed; refusing to export a partial signal');
+    if (process.argv[2] === '--explain') {      // node export_signals.js --explain 2022-03-31 2022-11-30 ...
+        Strategy.getRealizedVolAtDate = () => null;
+        explain(process.argv.slice(3));
+        return;
+    }
 
     const sp = DataStore.processed.sp500.filter(d => d.ma200 !== null);
     const dates = sp.map(d => d.date);

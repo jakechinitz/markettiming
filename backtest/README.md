@@ -34,6 +34,8 @@ python rsi_study.py                        # does an RSI "buy oversold" rule hel
 python frequency_study.py                  # check weekly / twice a month / daily instead of monthly? -> report/FREQUENCY.md
 python periods.py                          # the rule vs the S&P: trailing, decades, eras, rolling, every year -> report/PERIODS.md
 python grace_study.py                      # more grace around the 200-day? is the score adding anything? -> report/GRACE.md
+python inflation_study.py                  # why levered in 2022? inflation / Fed-hiking overrides -> report/INFLATION.md
+node export_signals.js --explain 2022-03-31 # the score's components on any date
 ```
 
 `run.py` also prints the regime the latest data implies and the target book at the next month-end.
@@ -93,3 +95,8 @@ python grace_study.py                      # more grace around the 200-day? is t
      - Without 2022 it adds only about 0.25%/yr.
    - Grace on the way out (needing a 2–5% break, symmetric bands, two-month confirmation) helps the last 5 years but costs 2–6 pts/yr in some earlier era.
    - The score changes the 200-day call in about 6% of months and adds about 0.3%/yr.
+10. **2022 and inflation** ([report/INFLATION.md](report/INFLATION.md)).
+    - Above its 200-day the rule holds 3x whatever the score, and inflation only picked T-bills vs Treasuries. In January 2022 the score was +1.5: the Fed hadn't hiked yet (March 16) and the curve hadn't inverted (July).
+    - "Inflation > 4% and Fed hiking → defensive" adds 0.8–1.3%/yr over 65 years (mostly the 1970s) but barely helps 2022 (−29% vs −35%): the selloff began before the first hike, and it misses most of the 2023 rally.
+    - "No 3x while inflation > 4%" has about the same 65-year return with a higher Sharpe (0.55 vs 0.52) and cuts 2022 to −20%.
+    - Combined with the 2% re-entry band: 14.55%/yr, Sharpe 0.56, 2022 −12% (S&P −18%), last 5 years 11.1% vs 6.1%. Neither change costs more than 0.5%/yr in any era before 2021.
