@@ -19,6 +19,7 @@ import pandas as pd
 from market import lev_returns
 
 REGIMES = ("bull", "cautious", "defensive", "crisis")
+BOOST = 4      # optional fifth book, weights["boost"], used only by custom plan functions (e.g. rsi_study.py)
 SLEEVES = ("spy", "lev", "bond", "cash")
 
 # Put implied-vol model (see README "Put pricing" for the calibration and validation):
@@ -79,7 +80,8 @@ class Config:
     bond_filter: bool = False           # hold T-bills instead of bonds while bonds are below their own 200d MA
     infl_cap: float = 0.0               # >0: hold T-bills instead of bonds while known CPI inflation exceeds this
     fed_hike: int = 0                   # >0: hold T-bills instead of bonds while fed funds are >0.25pp above their level this many trading days ago
-    exec_lag: int = 1                   # trading days between decision and trade
+    exec_lag: int = 1                   # trading days between decision and trade (0 = trade at the decision day's close)
+    plan_fn: object = None              # optional callable(panel, cfg) -> (plan array, first regime) replacing plan()
     cost_bps: float = 5.0               # per unit of turnover
     leverage: float = 3.0
     start: str = "1990-01-02"
@@ -174,7 +176,7 @@ def run(panel, cfg):
     score = p[cfg.score_col].values.tolist()
     below = (p["sp"].values < p["ma200"].values).tolist()
     below = trend_below(p, cfg.ma_band).tolist() if cfg.ma_band > 0 else below
-    plan_arr, reg0 = plan(p, cfg)
+    plan_arr, reg0 = cfg.plan_fn(p, cfg) if cfg.plan_fn else plan(p, cfg)
     plan_l = plan_arr.tolist()
     bond_ok = bond_ok_series(p) if cfg.bond_filter else np.ones(n, dtype=bool)
     if cfg.infl_cap > 0:
@@ -183,7 +185,7 @@ def run(panel, cfg):
         bond_ok = bond_ok & ~fed_hiking(p, cfg.fed_hike)
     bond_ok = bond_ok.tolist() if (cfg.bond_filter or cfg.infl_cap > 0 or cfg.fed_hike > 0) else None
     days = (idx - idx[0]).days.values.tolist()
-    W = [tuple(cfg.weights[k]) for k in REGIMES]
+    W = [tuple(cfg.weights[k]) for k in REGIMES] + ([tuple(cfg.weights["boost"])] if "boost" in cfg.weights else [])
     for w in W:
         assert abs(sum(w) - 1) < 1e-9 and min(w) >= -1e-12, "weights must be >=0 and sum to 1: %r" % (w,)
     pr = cfg.puts
@@ -236,6 +238,9 @@ def run(panel, cfg):
 
         total = hold[0] + hold[1] + hold[2] + hold[3] + put_val
 
+        if plan_l[i] >= 0 and i + cfg.exec_lag < n:
+            pending[i + cfg.exec_lag] = (plan_l[i], i)
+
         if i in pending:
             cur, dday = pending.pop(i)
             # roll: sell an ageing put on a trade day so it can be replaced below
@@ -244,7 +249,7 @@ def run(panel, cfg):
                 hold[3] += proceeds; stats["put_proceeds"] += proceeds
                 put = None; put_val = 0.0
             # risk-on hedge: no longer needed once the book has moved to defensive assets
-            if put is not None and pr.mode == "riskon" and cur >= 2:
+            if put is not None and pr.mode == "riskon" and cur in (2, 3):
                 proceeds = sell_value(i, put_val, put["n"])
                 hold[3] += proceeds; stats["put_proceeds"] += proceeds
                 put = None; put_val = 0.0
@@ -254,7 +259,7 @@ def run(panel, cfg):
                 if pr.mode == "always":
                     want_put = True
                 elif pr.mode == "riskon":
-                    want_put = cur <= 1
+                    want_put = cur <= 1 or cur == BOOST
                 else:
                     want_put = score[i] <= pr.threshold and below[i]
             premium = 0.0
@@ -286,9 +291,6 @@ def run(panel, cfg):
             hold = [x * scale for x in new]
             stats["trades"] += 1; stats["turnover"] += turn
             total = sum(hold) + put_val
-
-        if plan_l[i] >= 0 and i + cfg.exec_lag < n:
-            pending[i + cfg.exec_lag] = (plan_l[i], i)
 
         equity[i] = total
         reg_held[i] = cur
