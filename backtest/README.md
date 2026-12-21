@@ -40,6 +40,7 @@ node export_signals.js --components         # month-end components -> data/compo
 python signal_study.py                     # how much signal is in the score itself, apart from the 200-day? -> report/SIGNAL.md
 python alpha_study.py                      # alpha in the score alone? ways to use leverage, an inflation component -> report/ALPHA.md
 python simple_study.py                     # the simplest rule that works: a ladder from buy-and-hold to the full rule -> report/SIMPLE.md
+python versus_study.py                     # rule D vs rule B: what the score adds, on downside measures and crash by crash -> report/VERSUS.md
 ```
 
 `run.py` also prints the regime the latest data implies and the target book at the next month-end.
@@ -119,3 +120,8 @@ python simple_study.py                     # the simplest rule that works: a lad
     - Adding a 2% re-entry band: 14.5%, Sharpe 0.55, fewer switches. Adding the score filter as well: 14.9%. The score is worth 0.3–0.5%/yr.
     - The band was roughly neutral before 2022 and paid off in 2022–23 (last 5 years 11.0% against 6.1%).
     - The −52% to −55% drawdown is October 1987 and comes from the leverage, not the rule; the same rule at 1.4x: 13.0%, −43%.
+14. **What the score adds to the 200-day + 2% re-entry rule** ([report/VERSUS.md](report/VERSUS.md)).
+    - With the score (D) 14.9%/yr, without (B) 14.5%; Sharpe and Sortino are the same. D's drawdowns are deeper and longer (ulcer index 14.3% against 12.5%).
+    - B with a 1.95x risk-on book has D's average exposure and D's return.
+    - The score kept D levered in 29 dips below the 200-day; D came out ahead in 18. In bear markets it never got D out earlier and kept it in longer in 4 of 13.
+    - The two rules have held the same book since 2015.
