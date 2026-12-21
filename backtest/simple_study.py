@@ -12,7 +12,7 @@ import os
 import numpy as np
 import pandas as pd
 
-from alpha_study import Sim, book, pct, pts, mag, FLOOR
+from alpha_study import Sim, book, pct, pts, mag, FLOOR, relabel
 from signal_study import load, KEYS, START
 from engine import metrics
 
@@ -79,7 +79,7 @@ def main():
         ("lev", "Hold 60% SPY + 40% 3x, never switch", "nothing", np.full(len(dec), 1.8)),
         ("ma", "**A.** 200-day switch", "S&P vs 200-day", rule()),
         ("ma_b", "**B.** A + re-enter only once 2% above the 200-day", "S&P vs 200-day", rule(.02)),
-        ("rule", "**C. Current rule**: A + stay levered below the 200-day if the score is above 0", "200-day, score", rule(filt=sc0)),
+        ("rule", "**C.** A + stay levered below the 200-day if the score is above 0", "200-day, score", rule(filt=sc0)),
         ("rule_b", "**D.** C + 2% re-entry", "200-day, score", rule(.02, sc0)),
         ("rule_bi", "**E.** D + no 3x while CPI > 4%", "200-day, score, CPI", rule(.02, sc0, True)),
         ("ma_bi", "B + no 3x while CPI > 4% (no score)", "200-day, CPI", rule(.02, delever=True)),
@@ -104,7 +104,7 @@ def main():
                  + f" | {'—' if k == 'hold' else pct(m['win10'], 0)} | {pct(m['worst10'])}/yr |")
 
     keys = ["hold", "lev", "ma", "ma_b", "rule", "rule_b", "rule_bi"]
-    short = {"hold": "SPY", "lev": "Hold 60/40 3x", "ma": "A", "ma_b": "B", "rule": "C (current)", "rule_b": "D", "rule_bi": "E"}
+    short = {"hold": "SPY", "lev": "Hold 60/40 3x", "ma": "A", "ma_b": "B", "rule": "C", "rule_b": "D", "rule_bi": "E"}
     L += ["\n## 2. Decade by decade (CAGR)\n", "| | " + " | ".join(short[k] for k in keys) + " |", "|---|" + "---|" * len(keys)]
     for n, _, _ in DECADES:
         L.append(f"| {n} | " + " | ".join(pct(R[k][n]) for k in keys) + " |")
@@ -115,7 +115,7 @@ def main():
     bands = (.01, .015, .02, .025, .03, .04)
     L += ["\n## 3. How much of the re-entry band is 2022?\n",
           "Gain over the same rule without a band, in pts/yr. \"Through 2021\" stops the clock before 2022.\n",
-          "| Re-entry band | On the 200-day switch (A): whole period | through 2021 | On the current rule (C): whole period | through 2021 |", "|---|---|---|---|---|"]
+          "| Re-entry band | On the 200-day switch (A): whole period | through 2021 | On C: whole period | through 2021 |", "|---|---|---|---|---|"]
     bt = {}
     for b in bands:
         x, y = ev(rule(b)), ev(rule(b, sc0)); bt[b] = (x, y)
@@ -129,7 +129,7 @@ def main():
         f"- **Simplest rule that works: B.** Hold 60% SPY + 40% 3x. At a month-end close below the 200-day, go to 40% SPY + 60% Treasuries. "
         f"Go back only at a month-end close more than 2% above the 200-day. {pct(B['cagr'], 2)}/yr, Sharpe {B['sharpe']:.2f}, max DD {pct(B['maxdd'], 0)}, "
         f"{B['switches']:.1f} switches a year, against {pct(hold['cagr'], 2)} / {hold['sharpe']:.2f} / {pct(hold['maxdd'], 0)} for SPY. It needs one number and no dashboard score.",
-        f"- **Best: D, the current rule plus the same 2% re-entry.** {pct(D['cagr'], 2)}/yr, Sharpe {D['sharpe']:.2f}, max DD {pct(D['maxdd'], 0)}. "
+        f"- **Best: D, which is C plus the same 2% re-entry.** {pct(D['cagr'], 2)}/yr, Sharpe {D['sharpe']:.2f}, max DD {pct(D['maxdd'], 0)}. "
         f"The score is worth {pts(D['cagr'] - B['cagr'])} pts/yr on top of B and {pts(C['cagr'] - A['cagr'])} on top of A, about the size of the noise from data revisions (0.3).",
         f"- **Almost all of it is the 200-day switch.** Leverage with no switch: {pct(R['lev']['cagr'], 2)}/yr with a {pct(R['lev']['maxdd'], 0)} drawdown. "
         f"Add the switch (A): {pct(A['cagr'], 2)}, {pct(A['maxdd'], 0)}. Everything after that moves the result by under a point.",
@@ -153,7 +153,7 @@ def main():
 
     os.makedirs(OUT, exist_ok=True)
     with open(os.path.join(OUT, "SIMPLE.md"), "w") as fh:
-        fh.write("\n".join(L) + "\n")
+        fh.write(relabel("\n".join(L), {'D': 'the strategy'}) + "\n")
     print("\n".join(L))
 
 

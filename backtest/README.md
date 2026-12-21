@@ -41,7 +41,7 @@ node export_signals.js --lags               # the score with a perfect nowcast a
 python signal_study.py                     # how much signal is in the score itself, apart from the 200-day? -> report/SIGNAL.md
 python alpha_study.py                      # alpha in the score alone? ways to use leverage, an inflation component -> report/ALPHA.md
 python simple_study.py                     # the simplest rule that works: a ladder from buy-and-hold to the full rule -> report/SIMPLE.md
-python versus_study.py                     # rule D vs rule B: what the score adds, on downside measures and crash by crash -> report/VERSUS.md
+python versus_study.py                     # the strategy vs the 200-day rule: what the score adds, on downside measures and crash by crash -> report/VERSUS.md
 python crash_study.py                      # does the score know a real crash from a dip, and when it is over -> report/CRASH.md
 ```
 
@@ -123,13 +123,13 @@ python crash_study.py                      # does the score know a real crash fr
     - The band was roughly neutral before 2022 and paid off in 2022–23 (last 5 years 11.0% against 6.1%).
     - The −52% to −55% drawdown is October 1987 and comes from the leverage, not the rule; the same rule at 1.4x: 13.0%, −43%.
 14. **What the score adds to the 200-day + 2% re-entry rule** ([report/VERSUS.md](report/VERSUS.md)).
-    - With the score (D) 14.9%/yr, without (B) 14.5%; Sharpe and Sortino are the same. D's drawdowns are deeper and longer (ulcer index 14.3% against 12.5%).
-    - B with a 1.95x risk-on book has D's average exposure and D's return.
-    - The score kept D levered in 29 dips below the 200-day; D came out ahead in 18. In bear markets it never got D out earlier and kept it in longer in 4 of 13.
+    - With the score (the strategy) 14.9%/yr, without it 14.5%; Sharpe and Sortino are the same. The strategy's drawdowns are deeper and longer (ulcer index 14.3% against 12.5%).
+    - The 200-day rule with a 1.95x risk-on book has the strategy's average exposure and return.
+    - The score kept the strategy levered in 29 dips below the 200-day; it came out ahead in 18. In bear markets the score never got it out earlier and kept it in longer in 4 of 13.
     - The two rules have held the same book since 2015.
 15. **Does the score know a real crash from a dip, and when it is over?** ([report/CRASH.md](report/CRASH.md)).
     - At a 200-day break it does: score above 0, the S&P fell 3.6% further on average; −4 or lower (September 2000, November 2007, October 2023), 32%.
-    - Acting on the crash call (all Treasuries for the whole stretch if the score was −3 or lower at the break) lifts D from 14.9% to 15.6%/yr and 2008 from −33% to −18%. Nearly all of the gain is 2000–02 and 2007–09. Not adopted: it breaks the 40% SPY floor.
+    - Acting on the crash call (all Treasuries for the whole stretch if the score was −3 or lower at the break) lifts the strategy from 14.9% to 15.6%/yr and 2008 from −33% to −18%. Nearly all of the gain is 2000–02 and 2007–09. Not adopted: it breaks the 40% SPY floor.
     - An oracle that knew which breaks were real would make 19.0%. The score is 0 or lower at 12 of the 13 real crashes but also at 20 of the 27 dips.
     - A perfect nowcast, or 1–3 months of foresight on the monthly data, does not improve the rule (14.3–14.6% against 14.9%).
     - It does not call the bottom (re-levering when the score turns up: 11.5–13.4%, drawdowns to −83%), and a positive score at re-entry was followed by weaker returns than a negative one.

@@ -18,7 +18,7 @@ import os
 import numpy as np
 import pandas as pd
 
-from alpha_study import Sim, book, pct, pts, mag, FLOOR
+from alpha_study import Sim, book, pct, pts, mag, FLOOR, relabel
 from signal_study import load, KEYS, START
 from engine import Config, run, metrics, decision_mask
 
@@ -243,7 +243,7 @@ def main():
 
     os.makedirs(OUT, exist_ok=True)
     with open(os.path.join(OUT, "VERSUS.md"), "w") as fh:
-        fh.write("\n".join(L) + "\n")
+        fh.write(relabel("\n".join(L), {'D': 'the strategy', 'B': 'the 200-day rule'}) + "\n")
     print("\n".join(L))
 
 

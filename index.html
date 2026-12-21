@@ -143,6 +143,19 @@
                     <p class="chart-description">A rules-based approach combining multiple signals into a single composite score for equity allocation.</p>
                 </div>
 
+                <div class="signal-card strategy-call" id="strategy-call">
+                    <p class="no-data">Load data to see the current call</p>
+                </div>
+
+                <div class="advanced-options" id="strategy-advanced-options">
+                    <div class="advanced-options-title">Options <span>Ticking or unticking one updates the call, the rules table and the backtest. The page loads with the strategy's settings ticked.</span></div>
+                    <div class="advanced-options-grid">
+                        <label class="toggle-item"><input type="checkbox" id="full_100" checked autocomplete="off"> <span><strong>100% when not reducing</strong><br>Stay at 100% equity unless score triggers defensive positioning. Removes the 80% cautious tier.</span></label>
+                        <label class="toggle-item"><input type="checkbox" id="put_hedge" autocomplete="off"> <span><strong>Put hedge</strong><br>Buy 6-month puts at ~17.5% OTM using 3% of portfolio when below 200d MA. Trigger at score ≤ <select id="put_hedge_threshold" style="width:50px"><option value="0">0</option><option value="-1">-1</option><option value="-2">-2</option></select>. Cost modeled via Black-Scholes with VIX + 25% skew premium. Sell when ITM.</span></label>
+                        <label class="toggle-item"><input type="checkbox" id="reentry_band" checked autocomplete="off"> <span><strong>2% re-entry band</strong><br>Once a month-end close is below the 200d MA, "below 200d MA" stays in force until a month-end close is more than 2% above it. Cuts whipsaws around the line. The +1/-1 trend signal in the score is unchanged.</span></label>
+                    </div>
+                </div>
+
                 <div class="strategy-grid">
                     <div class="signal-card">
                         <h3>Strategy Rules</h3>
@@ -191,30 +204,23 @@
 
                     <div class="signal-card wide">
                         <h3>Allocation Model</h3>
-                        <table class="allocation-table">
+                        <div class="table-scroll"><table class="allocation-table">
                             <thead>
                                 <tr>
                                     <th>Condition</th>
                                     <th>Signal</th>
                                     <th>Equity Allocation</th>
+                                    <th>Leveraged Strategy Holds</th>
                                 </tr>
                             </thead>
-                            <tbody>
-                                <tr><td>Composite &gt; 0</td><td class="signal-bullish">Bullish</td><td>100%</td></tr>
-                                <tr><td>Composite ≤ 0, above 200d MA</td><td class="signal-neutral">Cautious</td><td>80%</td></tr>
-                                <tr><td>Composite ≤ 0, below 200d MA</td><td class="signal-bearish">Defensive</td><td>60%</td></tr>
-                                <tr><td>Composite ≤ -2, below 200d MA</td><td class="signal-bearish">Crisis</td><td>40%</td></tr>
+                            <tbody id="allocation-rows">
+                                <tr><td>Composite &gt; 0</td><td class="signal-bullish">Bullish</td><td>100%</td><td>60% S&amp;P 500 + 40% 3x S&amp;P 500</td></tr>
+                                <tr><td>Composite ≤ 0, trend intact</td><td class="signal-neutral">Cautious</td><td>100%</td><td>60% S&amp;P 500 + 40% 3x S&amp;P 500</td></tr>
+                                <tr><td>Composite ≤ 0, trend broken</td><td class="signal-bearish">Defensive</td><td>60%</td><td>40% S&amp;P 500 + 60% Treasuries</td></tr>
+                                <tr><td>Composite ≤ -2, trend broken</td><td class="signal-bearish">Crisis</td><td>40%</td><td>40% S&amp;P 500 + 60% Treasuries</td></tr>
                             </tbody>
-                        </table>
-                        <p class="lag-note">The 200-day moving average acts as a trend gate: the model only de-risks below 80% when both the composite score is non-positive and the market's trend is broken. With the <strong>2% re-entry band</strong> option ticked, a broken trend stays broken until a month-end close is more than 2% above the 200-day MA, which avoids flipping back and forth when the S&P hovers around the line. In the backtest, z-score bands for VIX/CAPE/P/IE/allocation are computed using only data available up to each historical point — no look-ahead bias.</p>
-                    </div>
-                </div>
-
-                <div class="advanced-options" id="strategy-advanced-options">
-                    <div class="advanced-options-grid">
-                        <label class="toggle-item"><input type="checkbox" id="full_100"> <span><strong>100% when not reducing</strong><br>Stay at 100% equity unless score triggers defensive positioning. Removes the 80% cautious tier.</span></label>
-                        <label class="toggle-item"><input type="checkbox" id="put_hedge"> <span><strong>Put hedge</strong><br>Buy 6-month puts at ~17.5% OTM using 3% of portfolio when below 200d MA. Trigger at score ≤ <select id="put_hedge_threshold" style="width:50px"><option value="0">0</option><option value="-1">-1</option><option value="-2">-2</option></select>. Cost modeled via Black-Scholes with VIX + 25% skew premium. Sell when ITM.</span></label>
-                        <label class="toggle-item"><input type="checkbox" id="reentry_band"> <span><strong>2% re-entry band</strong><br>Once a month-end close is below the 200d MA, "below 200d MA" stays in force until a month-end close is more than 2% above it. Cuts whipsaws around the line. The +1/-1 trend signal in the score is unchanged.</span></label>
+                        </table></div>
+                        <p class="lag-note" id="allocation-note">The 200-day moving average acts as a trend gate: the model only de-risks below 80% when both the composite score is non-positive and the market's trend is broken. With the <strong>2% re-entry band</strong> option ticked, a broken trend stays broken until a month-end close is more than 2% above the 200-day MA, which avoids flipping back and forth when the S&P hovers around the line. In the backtest, z-score bands for VIX/CAPE/P/IE/allocation are computed using only data available up to each historical point — no look-ahead bias.</p>
                     </div>
                 </div>
 
@@ -260,17 +266,17 @@
                 <h2>About This Dashboard</h2>
 
                 <div class="about-card">
-                    <h3>The Trading Rule (Rule D)</h3>
-                    <p>The rule the research backtest settled on. It is checked once a month at the month-end close, and any trade is made the next day.</p>
+                    <h3>The Leveraged Strategy</h3>
+                    <p>The strategy the research backtest settled on. Its current call is at the top of the Strategy tab. It is checked once a month at the month-end close, and any trade is made the next day.</p>
                     <p><strong>Normal book:</strong> 60% S&amp;P 500 + 40% 3x daily-leveraged S&amp;P 500 (1.8x exposure).</p>
                     <p><strong>Defensive book:</strong> 40% S&amp;P 500 + 60% intermediate Treasuries (T-bills instead while CPI inflation is above 4%).</p>
                     <p><strong>Go defensive</strong> when the S&amp;P 500 closes the month below its 200-day average <em>and</em> the composite score is 0 or lower.</p>
                     <p><strong>Return to the normal book</strong> when a month-end close is more than 2% above the 200-day average, or the score turns positive.</p>
                     <p><strong>Backtest, 1962 to December 2026:</strong> 14.9% a year against 10.5% for the S&amp;P 500; Sharpe 0.55 against 0.42; Sortino 0.76 against 0.59; worst calendar year −25% against −37%. It was ahead of the S&amp;P 500 in all 7 decades and in 87% of 10-year stretches, and its worst 10 years returned +4.9% a year (S&amp;P 500: −3.4%). The 3x fund is modelled as three times the daily return less financing on the borrowed part (fed funds + 0.75%) and a 0.91% expense ratio, with 5 basis points per trade.</p>
-                    <p><strong>Limits:</strong> the worst drawdown is −55%, the same as holding the S&amp;P 500. It comes from October 1987, a crash from above the 200-day average that no month-end rule sees coming; only a smaller 3x position reduces it. Over the last 5 years the rule returned 11.0% a year against 11.4% for the S&amp;P 500.</p>
-                    <p><strong>Where the return comes from:</strong> mostly the 200-day switch, which keeps the leverage out of volatile markets. The same rule without the score returns 14.5% a year. The score adds about 0.5 points by keeping the book levered through dips that were not bear markets: when the score was above 0 at a break below the 200-day, the S&amp;P 500 fell 3.6% further on average and never more than 11%.</p>
+                    <p><strong>Limits:</strong> the worst drawdown is −55%, the same as holding the S&amp;P 500. It comes from October 1987, a crash from above the 200-day average that no month-end rule sees coming; only a smaller 3x position reduces it. Over the last 5 years the strategy returned 11.0% a year against 11.4% for the S&amp;P 500.</p>
+                    <p><strong>Where the return comes from:</strong> mostly the 200-day switch, which keeps the leverage out of volatile markets. The same strategy without the score returns 14.5% a year. The score adds about 0.5 points by keeping the book levered through dips that were not bear markets: when the score was above 0 at a break below the 200-day, the S&amp;P 500 fell 3.6% further on average and never more than 11%.</p>
                     <p><strong>Tested and not adopted:</strong> acting on a perfect nowcast of the monthly data, re-levering when the score turns up before the 200-day recovers, a lower score threshold, and moving entirely to Treasuries when the score is very negative at the break. Details: <a href="https://github.com/jakechinitz/markettiming/blob/HEAD/backtest/report/SIMPLE.md" target="_blank" rel="noopener noreferrer">the rule ladder</a>, <a href="https://github.com/jakechinitz/markettiming/blob/HEAD/backtest/report/VERSUS.md" target="_blank" rel="noopener noreferrer">with and without the score</a>, <a href="https://github.com/jakechinitz/markettiming/blob/HEAD/backtest/report/CRASH.md" target="_blank" rel="noopener noreferrer">crashes and recoveries</a>.</p>
-                    <p>The Strategy tab shows a separate, unlevered allocation model (100% / 80% / 60% / 40% equity) built from the same signals. Its "2% re-entry band" option applies the same re-entry test as this rule.</p>
+                    <p>The allocation model on the Strategy tab is the unlevered version of the same conditions (100% / 80% / 60% / 40% equity). The options there are ticked by default to match this strategy; unticking the 2% re-entry band shows the call without it.</p>
                 </div>
 
                 <div class="about-card">
