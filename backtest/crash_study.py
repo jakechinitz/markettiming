@@ -1,0 +1,300 @@
+#!/usr/bin/env python3
+"""Does the score know when a crash is real, and when it is over? And can that be traded?
+
+Base rule D: 60% SPY + 40% 3x; defensive (40% SPY + 60% Treasuries) from a month-end close below the
+200-day until a month-end close more than 2% above it, unless the score is above 0.
+
+1. Every break below the 200-day: the score at the break and how far the S&P still fell.
+2. A deeper defensive book (less than 40% SPY) when the score confirms the break.
+3. The score with a perfect nowcast and with 1 or 3 months of foresight on the monthly data.
+4. The end of a crash: what followed each re-entry by the score then, and re-levering when the score turns up.
+5. Where to set the "stay levered" threshold.
+6. What knowing for certain would be worth (an oracle), and how much of it the score gets.
+7. Why the chart looks so accurate: the score against the past six months and the next six.
+
+Needs data/components.csv and data/lags.csv (node export_signals.js --components ; --lags).
+
+    python crash_study.py      -> report/CRASH.md
+"""
+import os
+import numpy as np
+import pandas as pd
+
+from alpha_study import Sim, book, pct, pts, FLOOR
+from signal_study import load, KEYS, START
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, "report")
+ERAS = [("1962–89", "1962-02-01", "1989-12-31"), ("1990–2008", "1990-01-01", "2008-12-31"), ("2009–20", "2009-01-01", "2020-12-31"),
+        ("Last 5 yrs", "2021-12-20", None)]
+CRASH = [("1973–74", "1973-01-01", "1974-12-31"), ("2000–02", "2000-03-01", "2002-12-31"), ("2008", "2007-10-01", "2009-03-31"), ("2022", "2022-01-01", "2022-12-31")]
+
+
+def main():
+    p, c = load()
+    s = Sim(p); q = s.q; dec = s.dec; idx = s.idx[dec]
+    rel = (q["sp"] / q["ma200"] - 1).values[dec]
+    score = q["score"].values[dec]
+    comp = c.loc[s.idx].iloc[dec][KEYS].fillna(0)
+    trend, rest = comp["trend"].values, comp.drop(columns=["trend"]).sum(axis=1).values
+    lags = pd.read_csv(os.path.join(HERE, "data", "lags.csv"), parse_dates=["date"]).set_index("date").reindex(s.idx).ffill().iloc[dec]
+    assert np.abs(lags["score"].values - score).max() < 1e-9, "data/lags.csv is from a different data pull than data/signals.csv"
+    spx = pd.Series(s.G[1:, 0], index=s.idx)
+
+    bs = np.empty(len(rel), bool); b = rel[0] < 0                      # below-state with the 2% re-entry band
+    for i, r in enumerate(rel):
+        if b and r > .02:
+            b = False
+        elif not b and r < 0:
+            b = True
+        bs[i] = b
+    spells = []; i = 0                                                  # (first, last) month-end of each stretch below
+    while i < len(bs):
+        if bs[i]:
+            j = i
+            while j + 1 < len(bs) and bs[j + 1]:
+                j += 1
+            spells.append((i, j)); i = j + 1
+        else:
+            i += 1
+
+    def ev(E):
+        eq = pd.Series(s.run(book(E)), index=s.idx); r = eq.pct_change().dropna(); ex = r - pd.Series(s.cash, index=s.idx).reindex(r.index)
+        dd = eq / eq.cummax() - 1
+        m = dict(cagr=(eq.iloc[-1] / eq.iloc[0]) ** (252 / len(r)) - 1, sharpe=ex.mean() / r.std() * np.sqrt(252),
+                 sortino=ex.mean() * 252 / (np.sqrt((np.minimum(ex, 0) ** 2).mean()) * np.sqrt(252)), maxdd=dd.min(), ulcer=np.sqrt((dd ** 2).mean()))
+        for n, a, b_ in ERAS:
+            w = eq.loc[a:b_] if b_ else eq.loc[a:]
+            m[n] = (w.iloc[-1] / w.iloc[0]) ** (365.25 / (w.index[-1] - w.index[0]).days) - 1
+        for n, a, b_ in CRASH:
+            w = eq.loc[a:b_]; m[n] = (w / w.cummax() - 1).min()
+        return m
+
+    def cagr_only(E):
+        eq = s.run(book(E)); return (eq[-1] / eq[0]) ** (252 / (len(eq) - 1)) - 1
+
+    def beats(fn):
+        """Share of histories the real one beats when the 200-day signal is kept real and the other seven
+        signals are slid forward in time (they keep their habits but lose their timing)."""
+        real = cagr_only(fn(score))
+        sh = np.array([cagr_only(fn(trend + np.roll(rest, k))) for k in range(12, len(score) - 12, 3)])
+        return float((sh < real).mean())
+
+    def rule_d(sc, thr=0):
+        return np.where(bs & (sc <= thr), FLOOR, 1.8)
+
+    def dynamic(T, fl):                    # deeper book in any month the score is <= T
+        return lambda sc: np.where(bs & (sc <= 0), np.where(sc <= T, fl, FLOOR), 1.8)
+
+    def sticky(T, fl):                     # deeper book for the whole stretch if the score was <= T at the break
+        def f(sc):
+            E = np.full(len(bs), 1.8)
+            for a, z in spells:
+                base = fl if sc[a] <= T else FLOOR
+                E[a:z + 1] = np.where(sc[a:z + 1] > 0, 1.8, base)
+            return E
+        return f
+
+    D = ev(rule_d(score)); B = ev(np.where(bs, FLOOR, 1.8))
+    num = lambda t: f"{t:g}".replace("-", "−")
+
+    L = ["# Does the score know when a crash is real, and when it is over?\n",
+         f"_Generated by `backtest/crash_study.py` · {START[:4]}–{p.index[-1].year} · data through {p.index[-1].date()}._\n",
+         "Base rule (**D**): 60% SPY + 40% 3x; defensive (40% SPY + 60% Treasuries, T-bills while CPI > 4%) from a month-end close below the 200-day "
+         "until a month-end close more than 2% above it, unless the score is above 0. **B** is the same without the score.\n"]
+    BL = len(L)
+
+    # ---------------------------------------------------------------- 1. breaks
+    rows = []
+    for a, z in spells:
+        w = spx.loc[idx[a]:idx[min(z + 1, len(idx) - 1)]]
+        rows.append(dict(a=a, z=z, start=idx[a], months=z - a + 1, s0=score[a], smin=score[a:z + 1].min(), further=w.min() / w.iloc[0] - 1, tot=w.iloc[-1] / w.iloc[0] - 1))
+    sp_ = pd.DataFrame(rows)
+    L += ["## 1. Every break below the 200-day, by the score at the break\n",
+          f"{len(sp_)} stretches below the 200-day (first month-end close below it, to the first more than 2% above it). "
+          "\"Fell further\" is the S&P's low during the stretch against its level at the break.\n",
+          "| Score at the break | Stretches | Average further fall | Median | Worst | Fell 10%+ further | Average length (months) | S&P over the whole stretch |", "|---|---|---|---|---|---|---|---|"]
+    grp = {}
+    def grow(lab, m, key):
+        g = sp_[m]; grp[key] = g
+        L.append(f"| {lab} | {len(g)} | {pct(g.further.mean())} | {pct(g.further.median())} | {pct(g.further.min(), 0)} | {pct((g.further <= -.10).mean(), 0)} | {g.months.mean():.1f} | {pct(g.tot.mean())} |")
+    grow("Above 0", sp_.s0 > 0, "pos"); grow("−1.5 to 0", (sp_.s0 <= 0) & (sp_.s0 > -2), "mid"); grow("−2 to −3.5", (sp_.s0 <= -2) & (sp_.s0 > -4), "low"); grow("−4 or lower", sp_.s0 <= -4, "deep")
+    L += ["", "**By the lowest score reached during the stretch**\n",
+          "| Lowest score | Stretches | Average further fall | Median | Worst | Fell 10%+ further | Average length (months) | S&P over the whole stretch |", "|---|---|---|---|---|---|---|---|"]
+    grow("Above −2", sp_.smin > -2, "m_hi"); grow("−2 to −2.5", (sp_.smin <= -2) & (sp_.smin > -3), "m_mid"); grow("−3 or lower", sp_.smin <= -3, "m_lo")
+    L += ["", "**The ten deepest**\n", "| Break | Score at the break | Lowest score | S&P fell further | Months below |", "|---|---|---|---|---|"]
+    for _, r in sp_.sort_values("further").head(10).iterrows():
+        L.append(f"| {r.start.strftime('%b %Y')} | {r.s0:+.1f} | {r.smin:+.1f} | {pct(r.further, 0)} | {r.months} |")
+
+    # ---------------------------------------------------------------- 2. deeper book
+    T2 = {}
+    def add(key, label, fn, plc=True):
+        m = ev(fn(score)); m["label"] = label; m["beats"] = beats(fn) if plc else None; T2[key] = m
+    add("B", "B (no score)", lambda sc: np.where(bs, FLOOR, 1.8), False)
+    add("D", "**D**", rule_d)
+    add("u0", "D, but all Treasuries whenever defensive (no score needed)", lambda sc: np.where(bs & (sc <= 0), 0.0, 1.8))
+    add("u2", "D, but 20% SPY whenever defensive", lambda sc: np.where(bs & (sc <= 0), 0.2, 1.8))
+    for T in (-1, -2, -3, -4):
+        add(f"d{T}", f"D + all Treasuries in any month the score is ≤ {num(T)}", dynamic(T, 0.0))
+    for T in (-1, -2, -3, -4):
+        add(f"s{T}", f"D + all Treasuries for the whole stretch if the score was ≤ {num(T)} at the break", sticky(T, 0.0))
+    add("s-3h", "…same at ≤ −3, but 20% SPY instead of none", sticky(-3, 0.2))
+    L += ["\n## 2. A deeper defensive book when the score confirms the break\n",
+          "The defensive book is 40% SPY. These versions hold less SPY (the rest in Treasuries) when the score says the break is real. "
+          "\"Beats shifted\" keeps the real 200-day and slides the other seven signals forward in time; 95%+ is the usual bar.\n",
+          "| Rule | CAGR | Sharpe | Sortino | Max DD | Ulcer | " + " | ".join(n for n, _, _ in CRASH) + " | " + " | ".join(n for n, _, _ in ERAS) + " | Beats shifted |",
+          "|---|" + "---|" * (6 + len(CRASH) + len(ERAS))]
+    def trow(m):
+        return (f"| {m['label']} | {pct(m['cagr'], 2)} | {m['sharpe']:.2f} | {m['sortino']:.2f} | {pct(m['maxdd'], 0)} | {pct(m['ulcer'])} | "
+                + " | ".join(pct(m[n], 0) for n, _, _ in CRASH) + " | " + " | ".join(pct(m[n]) for n, _, _ in ERAS)
+                + f" | {'—' if m.get('beats') is None else pct(m['beats'], 0)} |")
+    L += [trow(m) for m in T2.values()]
+
+    # ---------------------------------------------------------------- 3. nowcast / foresight
+    best_key = "s-3"
+    L += ["\n## 3. If the monthly data arrived sooner\n",
+          "The backtest waits for publication (unemployment 1 month, CPI and valuations 2, allocation 1). Here the monthly series are known at once "
+          "(a perfect nowcast) or 1 and 3 months before they exist. Daily series are real-time throughout.\n",
+          "| Score used | Months it differs | D: CAGR | Sharpe | " + f"D + all Treasuries if ≤ −3 at the break: CAGR" + " | Sharpe | Score alone ≤ −2, no 200-day gate: CAGR | Sharpe |", "|---|---|---|---|---|---|---|---|"]
+    T3 = {}
+    for col, lab in (("score", "As published (the backtest)"), ("score_now", "Perfect nowcast"), ("score_lead1", "1 month of foresight"), ("score_lead3", "3 months of foresight")):
+        sc = lags[col].values
+        a, b_, c_ = ev(rule_d(sc)), ev(sticky(-3, 0.0)(sc)), ev(np.where(sc <= -2, FLOOR, 1.8)); T3[col] = (a, b_, c_)
+        L.append(f"| {lab} | {int((sc != score).sum())} | {pct(a['cagr'], 2)} | {a['sharpe']:.2f} | {pct(b_['cagr'], 2)} | {b_['sharpe']:.2f} | {pct(c_['cagr'], 2)} | {c_['sharpe']:.2f} |")
+
+    # ---------------------------------------------------------------- 4. the end of a crash
+    re = []
+    for k in range(1, len(bs)):
+        if bs[k - 1] and not bs[k] and idx[k] + pd.DateOffset(months=12) <= s.idx[-1]:
+            f = lambda n: spx.loc[:idx[k] + pd.DateOffset(months=n)].iloc[-1] / spx.loc[:idx[k]].iloc[-1] - 1
+            nxt = next((m for m in range(k, len(bs)) if bs[m]), len(bs) - 1)
+            re.append(dict(date=idx[k], score=score[k], m6=f(6), m12=f(12), again=nxt - k))
+    re = pd.DataFrame(re)
+    L += ["\n## 4. Does the score tell when a crash is over, or when a new bull market is real?\n",
+          f"**What followed each of the {len(re)} re-entries (month-end close more than 2% above the 200-day), by the score at that moment**\n",
+          "| Score at re-entry | Re-entries | S&P next 6 months | Next 12 months | 12 months later lower | Back below the 200-day within 6 months |", "|---|---|---|---|---|---|"]
+    rg = {}
+    for lab, m, key in (("Above 0", re.score > 0, "pos"), ("0 or lower", re.score <= 0, "neg"), ("−1 or lower", re.score <= -1, "neg1")):
+        g = re[m]; rg[key] = g
+        L.append(f"| {lab} | {len(g)} | {pct(g.m6.mean())} | {pct(g.m12.mean())} | {pct((g.m12 < 0).mean(), 0)} | {pct((g.again <= 6).mean(), 0)} |")
+
+    L += ["", "Re-entries with the score at 0 or lower: " + ", ".join(f"{d.strftime('%b %Y')} ({v:+.1f})" for d, v in zip(re[re.score <= 0].date, re[re.score <= 0].score)) + "."]
+
+    def turn(k):
+        """While defensive, re-lever once the score has risen k points off its low for the stretch; step back out on a new low."""
+        E = np.full(len(bs), 1.8)
+        for a, z in spells:
+            low, on = 99.0, False
+            for m in range(a, z + 1):
+                if on and score[m] <= low:
+                    on = False
+                low = min(low, score[m])
+                if not on and score[m] - low >= k:
+                    on = True
+                E[m] = 1.8 if (on or score[m] > 0) else FLOOR
+        return E
+    L += ["", "**Calling the bottom: re-lever when the score turns up, before the 200-day recovers**\n",
+          "| Re-lever once the score is up … from its low | CAGR | Sharpe | Max DD | " + " | ".join(n for n, _, _ in CRASH) + " |", "|---|" + "---|" * (3 + len(CRASH)),
+          f"| Never (rule D waits for the 200-day + 2%) | {pct(D['cagr'], 2)} | {D['sharpe']:.2f} | {pct(D['maxdd'], 0)} | " + " | ".join(pct(D[n], 0) for n, _, _ in CRASH) + " |"]
+    T4 = {}
+    for k in (1, 2, 3):
+        m = ev(turn(k)); T4[k] = m
+        L.append(f"| {k} point{'s' if k > 1 else ''} | {pct(m['cagr'], 2)} | {m['sharpe']:.2f} | {pct(m['maxdd'], 0)} | " + " | ".join(pct(m[n], 0) for n, _, _ in CRASH) + " |")
+
+    # ---------------------------------------------------------------- 5. threshold
+    L += ["\n## 5. Where to set the \"stay levered\" threshold\n",
+          "| Below the 200-day, go defensive only if the score is ≤ | CAGR | Sharpe | Sortino | Max DD | Ulcer | " + " | ".join(n for n, _, _ in ERAS) + " |", "|---|" + "---|" * (5 + len(ERAS))]
+    T5 = {}
+    for T in (2, 1, 0, -1, -2, -3):
+        m = ev(rule_d(score, T)); T5[T] = m
+        L.append(f"| {num(T)}{' (D)' if T == 0 else ''} | {pct(m['cagr'], 2)} | {m['sharpe']:.2f} | {m['sortino']:.2f} | {pct(m['maxdd'], 0)} | {pct(m['ulcer'])} | " + " | ".join(pct(m[n]) for n, _, _ in ERAS) + " |")
+
+    # ---------------------------------------------------------------- 6. oracle
+    real = sp_.further <= -.10
+    def per_spell(val):                                                  # val(row) -> exposure for the whole stretch (None = rule D)
+        E = rule_d(score).astype(float)
+        for _, r in sp_.iterrows():
+            v = val(r)
+            if v is not None:
+                E[int(r.a):int(r.z) + 1] = v
+        return E
+    O = {"B": B, "D": D, "S": T2["s-3"],
+         "oc": ev(per_spell(lambda r: 0.0 if r.further <= -.10 else None)),
+         "od": ev(per_spell(lambda r: None if r.further <= -.10 else 1.8)),
+         "of": ev(per_spell(lambda r: 0.0 if r.further <= -.10 else 1.8))}
+    L += ["\n## 6. What knowing for certain would be worth, and how much of it the score gets\n",
+          f"An oracle is told, at each break, whether the S&P will fall 10% or more further ({int(real.sum())} of {len(sp_)} did). It still waits for the 200-day to break and to recover.\n",
+          "| Rule | CAGR | Sharpe | Max DD | " + " | ".join(n for n, _, _ in CRASH) + " | Gain over B |", "|---|" + "---|" * (4 + len(CRASH))]
+    for key, lab in (("B", "B: 200-day only"), ("D", "D: score says \"dip\" → stay levered"), ("S", "D + score ≤ −3 at the break → all Treasuries"),
+                     ("oc", "D + oracle on crashes (real → all Treasuries)"), ("od", "Oracle on dips (not real → stay levered; real → 40% SPY)"),
+                     ("of", "Full oracle (real → all Treasuries; not real → stay levered)")):
+        m = O[key]
+        L.append(f"| {lab} | {pct(m['cagr'], 2)} | {m['sharpe']:.2f} | {pct(m['maxdd'], 0)} | " + " | ".join(pct(m[n], 0) for n, _, _ in CRASH) + f" | {pts(m['cagr'] - B['cagr'])} |")
+    L += ["", "**The score's calls at the 40 breaks**\n", "| Score at the break | Breaks | Fell 10%+ further (real) | Did not | Share real |", "|---|---|---|---|---|"]
+    conf = {}
+    for lab, m, key in (("Above 0", sp_.s0 > 0, "pos"), ("0 or lower", sp_.s0 <= 0, "neg"), ("−2 or lower", sp_.s0 <= -2, "n2"), ("−3 or lower", sp_.s0 <= -3, "n3"), ("All breaks", sp_.s0 > -99, "all")):
+        conf[key] = (int(m.sum()), int((m & real).sum()))
+        L.append(f"| {lab} | {m.sum()} | {(m & real).sum()} | {(m & ~real).sum()} | {pct((m & real).sum() / m.sum(), 0)} |")
+
+    # ---------------------------------------------------------------- 7. past vs future
+    mth = spx.loc[idx].values
+    back = np.full(len(mth), np.nan); fwd = np.full(len(mth), np.nan)
+    back[6:] = mth[6:] / mth[:-6] - 1; fwd[:-6] = mth[6:] / mth[:-6] - 1
+    ok = ~np.isnan(back) & ~np.isnan(fwd)
+    cor = lambda x, y: float(np.corrcoef(x[ok], y[ok])[0, 1])
+    C7 = dict(sb=cor(score, back), sf=cor(score, fwd), rb=cor(rest, back), rf=cor(rest, fwd))
+    L += ["\n## 7. Why the chart looks so accurate: the score against the past six months and the next six\n",
+          "On a chart the eye lines the score up with the price moves around it. This splits that into what had already happened and what came next.\n",
+          "| Score at month-end | Months | S&P over the previous 6 months | S&P over the next 6 months | Next 6 months negative |", "|---|---|---|---|---|"]
+    B7 = {}
+    for lab, m, key in (("Above 2", score > 2, "hi"), ("0.5 to 2", (score > 0) & (score <= 2), "mid"), ("−1.5 to 0", (score <= 0) & (score > -2), "lo"),
+                        ("−3.5 to −2", (score <= -2) & (score > -4), "vlo"), ("−4 or lower", score <= -4, "deep")):
+        m = m & ok; B7[key] = (back[m].mean(), fwd[m].mean(), int(m.sum()), int((m & np.isin(idx.year, [2000, 2001, 2002, 2007, 2008, 2009])).sum()), (fwd[m] < 0).mean())
+        L.append(f"| {lab} | {m.sum()} | {pct(back[m].mean())} | {pct(fwd[m].mean())} | {pct((fwd[m] < 0).mean(), 0)} |")
+    L += ["", f"Correlation of the score with the previous 6 months' return: {C7['sb']:+.2f}; with the next 6 months': {C7['sf']:+.2f}. "
+          f"For the score without its 200-day signal: {C7['rb']:+.2f} and {C7['rf']:+.2f}."]
+
+    S3, D3 = T2["s-3"], T2["d-2"]
+    deep = grp["deep"]
+    L[BL:BL] = [
+        "## Bottom line\n",
+        f"- **Used at both ends, the score adds {pts(S3['cagr'] - B['cagr'])} pts/yr to the 200-day rule** ({pct(B['cagr'], 2)} → {pct(S3['cagr'], 2)}, Sharpe {B['sharpe']:.2f} → {S3['sharpe']:.2f}): "
+        f"{pts(D['cagr'] - B['cagr'])} from staying levered when it says the break is a dip (rule D), and {pts(S3['cagr'] - D['cagr'])} from holding no SPY at all when it says the break is a crash.",
+        f"- **The score does tell a real crash from a dip at the moment the 200-day breaks.** Score above 0 at the break ({len(grp['pos'])} times): the S&P fell "
+        f"{pct(-grp['pos'].further.mean())} further on average and never more than {pct(-grp['pos'].further.min(), 0)}. Score −4 or lower at the break ({len(deep)} times: "
+        f"{', '.join(d.strftime('%b %Y') for d in deep.start)}): {pct(-deep.further.mean(), 0)} further on average. Stretches where the score reached −3 or lower fell "
+        f"{pct(-grp['m_lo'].further.mean(), 0)} further on average; those where it stayed above −2 fell {pct(-grp['m_hi'].further.mean())}.",
+        "- **That did not separate D from B because both are already defensive by then.** In a confirmed crash the only thing left to change is how defensive the book is.",
+        f"- **The crash call (new here): all Treasuries for the whole stretch if the score was −3 or lower at the break.** {pct(S3['cagr'], 2)}/yr against {pct(D['cagr'], 2)} for D, "
+        f"Sortino {S3['sortino']:.2f} against {D['sortino']:.2f}, 2008 {pct(S3['2008'], 0)} against {pct(D['2008'], 0)}, 2000–02 {pct(S3['2000–02'], 0)} against {pct(D['2000–02'], 0)}. "
+        f"It beats {pct(S3['beats'], 0)} of shifted scores.",
+        "- **Nearly all of that gain is 2000–02 and 2007–09.** By era the change is " + ", ".join(f"{pts(S3[n] - D[n], 1)} ({n})" for n, _, _ in ERAS)
+        + f". Going to Treasuries whenever defensive, with no score at all, gets {pct(T2['u0']['cagr'], 2)}; the score is worth {pts(S3['cagr'] - T2['u0']['cagr'])} on top of that, "
+        "mainly by keeping 40% SPY in the shallow dips.",
+        f"- **Judge it once at the break, not month by month.** Switching to Treasuries in any month the score is ≤ −2 makes {pct(D3['cagr'], 2)} but gives up "
+        f"{abs(D3['2009–20'] - D['2009–20']) * 100:.1f} pts/yr in 2009–20: the score is also at its lowest at the bottom, where it sells the 40% just before the rebound.",
+        f"- **Knowing for certain would be worth far more than the score delivers.** An oracle told at each break whether the S&P falls 10%+ further makes {pct(O['of']['cagr'], 2)}/yr "
+        f"({pts(O['of']['cagr'] - B['cagr'])} over B). The score gets {pts(S3['cagr'] - B['cagr'])} of that. Of {conf['all'][1]} real crashes among {conf['all'][0]} breaks, "
+        f"the score was 0 or lower at {conf['neg'][1]} but also at {conf['neg'][0] - conf['neg'][1]} dips; at −3 or lower it was right {conf['n3'][1]} times in {conf['n3'][0]}.",
+        f"- **Why the chart looks better than the returns.** The score follows the market more than it leads it: its correlation with the previous 6 months' return is {C7['sb']:+.2f}, "
+        f"with the next 6 months' {C7['sf']:+.2f}. The forward signal is all in the deepest readings: after the {B7['deep'][2]} months at −4 or lower the next 6 months were down "
+        f"{pct(B7['deep'][4], 0)} of the time ({B7['deep'][3]} of those months are in 2000–02 and 2007–09); from −3.5 to −2 the next 6 months averaged {pct(B7['vlo'][1])}, "
+        f"after a {pct(-B7['vlo'][0])} fall.",
+        f"- **Getting the data sooner does not help.** Rule D with a perfect nowcast: {pct(T3['score_now'][0]['cagr'], 2)}; with 1 month of foresight {pct(T3['score_lead1'][0]['cagr'], 2)}; "
+        f"with 3 months {pct(T3['score_lead3'][0]['cagr'], 2)}; as published {pct(D['cagr'], 2)}. Publication lag is not what holds the score back.",
+        f"- **The score does not call the end of a crash.** Re-levering when it turns up from its low, before the 200-day recovers: {pct(min(m['cagr'] for m in T4.values()), 2)} to "
+        f"{pct(max(m['cagr'] for m in T4.values()), 2)}/yr with drawdowns of {pct(max(m['maxdd'] for m in T4.values()), 0)} to {pct(min(m['maxdd'] for m in T4.values()), 0)}; "
+        "it bought the bear-market rallies of 2000–01 and 2008.",
+        f"- **Nor does a positive score mark a real bull market.** After re-entries with the score above 0 the S&P made {pct(rg['pos'].m12.mean())} over 12 months and was back below "
+        f"the 200-day within 6 months {pct((rg['pos'].again <= 6).mean(), 0)} of the time. After re-entries with the score at 0 or lower: {pct(rg['neg'].m12.mean())} and "
+        f"{pct((rg['neg'].again <= 6).mean(), 0)}.",
+        f"- **The \"stay levered\" threshold is best left at 0.** At +1 and −1: {pct(T5[1]['cagr'], 2)} and {pct(T5[-1]['cagr'], 2)} against {pct(T5[0]['cagr'], 2)}; at −3 the max drawdown is {pct(T5[-3]['maxdd'], 0)}.\n"]
+
+    os.makedirs(OUT, exist_ok=True)
+    with open(os.path.join(OUT, "CRASH.md"), "w") as fh:
+        fh.write("\n".join(L) + "\n")
+    print("\n".join(L))
+
+
+if __name__ == "__main__":
+    main()

@@ -37,10 +37,12 @@ python grace_study.py                      # more grace around the 200-day? is t
 python inflation_study.py                  # why levered in 2022? inflation / Fed-hiking overrides -> report/INFLATION.md
 node export_signals.js --explain 2022-03-31 # the score's components on any date
 node export_signals.js --components         # month-end components -> data/components.csv (for signal_study.py)
+node export_signals.js --lags               # the score with a perfect nowcast and 1-3 months of foresight -> data/lags.csv (for crash_study.py)
 python signal_study.py                     # how much signal is in the score itself, apart from the 200-day? -> report/SIGNAL.md
 python alpha_study.py                      # alpha in the score alone? ways to use leverage, an inflation component -> report/ALPHA.md
 python simple_study.py                     # the simplest rule that works: a ladder from buy-and-hold to the full rule -> report/SIMPLE.md
 python versus_study.py                     # rule D vs rule B: what the score adds, on downside measures and crash by crash -> report/VERSUS.md
+python crash_study.py                      # does the score know a real crash from a dip, and when it is over -> report/CRASH.md
 ```
 
 `run.py` also prints the regime the latest data implies and the target book at the next month-end.
@@ -125,3 +127,9 @@ python versus_study.py                     # rule D vs rule B: what the score ad
     - B with a 1.95x risk-on book has D's average exposure and D's return.
     - The score kept D levered in 29 dips below the 200-day; D came out ahead in 18. In bear markets it never got D out earlier and kept it in longer in 4 of 13.
     - The two rules have held the same book since 2015.
+15. **Does the score know a real crash from a dip, and when it is over?** ([report/CRASH.md](report/CRASH.md)).
+    - At a 200-day break it does: score above 0, the S&P fell 3.6% further on average; −4 or lower (September 2000, November 2007, October 2023), 32%.
+    - Acting on the crash call (all Treasuries for the whole stretch if the score was −3 or lower at the break) lifts D from 14.9% to 15.6%/yr and 2008 from −33% to −18%. Nearly all of the gain is 2000–02 and 2007–09. Not adopted: it breaks the 40% SPY floor.
+    - An oracle that knew which breaks were real would make 19.0%. The score is 0 or lower at 12 of the 13 real crashes but also at 20 of the 27 dips.
+    - A perfect nowcast, or 1–3 months of foresight on the monthly data, does not improve the rule (14.3–14.6% against 14.9%).
+    - It does not call the bottom (re-levering when the score turns up: 11.5–13.4%, drawdowns to −83%), and a positive score at re-entry was followed by weaker returns than a negative one.
