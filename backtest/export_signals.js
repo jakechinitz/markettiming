@@ -176,6 +176,24 @@ function scoreAll(dates, lagOverrides, windows) {
         return;
     }
 
+    if (process.argv[2] === '--lags') {         // node export_signals.js --lags -> data/lags.csv (month-ends, for crash_study.py)
+        // The score with the monthly series known sooner than they are published:
+        //   now   = this month's figure known at its month-end (a perfect nowcast)
+        //   lead1 = next month's figure known (one month of foresight), lead3 = three months
+        // Daily series (S&P, VIX, yield curve, fed funds) are real-time in every version.
+        Strategy.getRealizedVolAtDate = () => null;
+        DataStore.getLaggedValue = fastLagged;
+        const all = DataStore.processed.sp500.filter(d => d.ma200 !== null).map(d => d.date);
+        const ends = all.filter((d, i) => i === all.length - 1 || all[i + 1].substring(0, 7) !== d.substring(0, 7));
+        const shift = k => ({ UNEMPLOYMENT: -k, CPI: -k, EQUITY_ALLOC: -k, CAPE: -k, PIE: -k });
+        const base = scoreAll(ends), now = scoreAll(ends, shift(0)), l1 = scoreAll(ends, shift(1)), l3 = scoreAll(ends, shift(3));
+        const lines = ['date,score,score_now,score_lead1,score_lead3'];
+        ends.forEach((d, i) => lines.push([d, base[i].score, now[i].score, l1[i].score, l3[i].score].join(',')));
+        fs.writeFileSync(path.join(OUT, 'lags.csv'), lines.join('\n') + '\n');
+        console.log(`wrote ${ends.length} month-ends to data/lags.csv`);
+        return;
+    }
+
     const sp = DataStore.processed.sp500.filter(d => d.ma200 !== null);
     const dates = sp.map(d => d.date);
 
