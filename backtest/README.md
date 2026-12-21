@@ -39,6 +39,7 @@ node export_signals.js --explain 2022-03-31 # the score's components on any date
 node export_signals.js --components         # month-end components -> data/components.csv (for signal_study.py)
 python signal_study.py                     # how much signal is in the score itself, apart from the 200-day? -> report/SIGNAL.md
 python alpha_study.py                      # alpha in the score alone? ways to use leverage, an inflation component -> report/ALPHA.md
+python simple_study.py                     # the simplest rule that works: a ladder from buy-and-hold to the full rule -> report/SIMPLE.md
 ```
 
 `run.py` also prints the regime the latest data implies and the target book at the next month-end.
@@ -113,3 +114,8 @@ python alpha_study.py                      # alpha in the score alone? ways to u
     - Month by month the rest of the score does not forecast returns (t = 1.0) but does forecast volatility. It separates months below the 200-day into harmless and dangerous ones; above the 200-day it barely matters.
     - More leverage buys return and drawdown in proportion (rule at 1.0x / 1.8x / 2.2x risk-on: 11.2% / 14.2% / 15.4% with max DD −33% / −55% / −65%). Using the score as a leverage dial is ahead of the plain rule at the same exposure by a few tenths in most versions, and not out of sample. Score-only tiers, proportional sizing and 3x + Treasuries add nothing.
     - An inflation component (CPI YoY > 3% → −1, 2–3% → 0, 1–2% → +1) adds 0.3–0.8%/yr to the rule and passes the shifted-history test at 87–97%. It does not change 2022 or the last 5 years. Timed on the real CPI release calendar (`infl_pub` in the panel) rather than the 2-month lag.
+13. **The simplest rule that works** ([report/SIMPLE.md](report/SIMPLE.md)).
+    - Almost all of the result is the 200-day switch: leverage with no switch 11.7%/yr with an −84% drawdown; with the switch 13.9%, −52%, ahead of SPY in 7 of 7 decades and 88% of 10-year stretches.
+    - Adding a 2% re-entry band: 14.5%, Sharpe 0.55, fewer switches. Adding the score filter as well: 14.9%. The score is worth 0.3–0.5%/yr.
+    - The band was roughly neutral before 2022 and paid off in 2022–23 (last 5 years 11.0% against 6.1%).
+    - The −52% to −55% drawdown is October 1987 and comes from the leverage, not the rule; the same rule at 1.4x: 13.0%, −43%.
