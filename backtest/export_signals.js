@@ -66,6 +66,13 @@ DataStore._fetch = (url, t) => _fetchAbs(/^https?:/.test(url) ? url : `${SITE}/$
 
 // getLaggedValue is a linear scan; replace with an equivalent binary search
 // (verified against the original below) so a daily export is fast.
+// A month-end decision must never read a month inside its publication lag: 31 March less 1 month is
+// February, not "31 February" rolled over to 3 March.
+for (const [d, lag, want] of [['2026-03-31', 1, '2026-02-28'], ['2024-03-31', 1, '2024-02-29'], ['2026-12-31', 1, '2026-11-30'],
+    ['2026-04-30', 2, '2026-02-28'], ['2026-01-31', 2, '2025-11-30'], ['2026-06-15', 0, '2026-06-15']]) {
+    const got = DataStore._monthsBefore(d, lag);
+    if (got !== want) throw new Error(`publication lag: ${d} less ${lag} month(s) gave ${got}, expected ${want}`);
+}
 const origLagged = DataStore.getLaggedValue.bind(DataStore);
 const confirmedCache = {};
 function fastLagged(seriesName, dateStr, lagMonths) {
@@ -76,8 +83,7 @@ function fastLagged(seriesName, dateStr, lagMonths) {
         // original semantics: walk in order, skip nowcast, stop at first date > target
         c = confirmedCache[seriesName] = data.filter(d => !d.nowcast);
     }
-    const t = new Date(dateStr); t.setMonth(t.getMonth() - lagMonths);
-    const target = t.toISOString().substring(0, 10);
+    const target = DataStore._monthsBefore(dateStr, lagMonths);
     let lo = 0, hi = c.length - 1, ans = -1;
     while (lo <= hi) { const m = (lo + hi) >> 1; if (c[m].date <= target) { ans = m; lo = m + 1; } else hi = m - 1; }
     return ans >= 0 ? c[ans] : null;

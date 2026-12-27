@@ -501,8 +501,8 @@ def main():
           f"plain 200-day gains {pts(U['ma']['gain'])} and the two combined (the current rule's signal) {pts(U['rule']['gain'])}: they do not stack.",
           f"- **It is fragile to the threshold.** At {', '.join(num(t) for t in others)} the same test gives timing gains of "
           f"{', '.join(pts(xs[t]['gain']) for t in others)} and beats {', '.join(f'{xs[t]['beat_all'] * 100:.0f}%' for t in others)} of shifted histories. "
-          f"In its favour: picked on either half of history, the same threshold was also the best in the other half (section 6), "
-          f"though only {pts(fam_x[0])} and {pts(fam_x[1])} pts/yr ahead of always holding SPY there.",
+          f"Picked on one half of history and tested on the other (section 6), it made {pts(fam_x[0])} and {pts(fam_x[1])} pts/yr against always holding SPY"
+          f"{', so it did not hold up out of sample' if max(fam_x) <= 0 else ''}.",
           f"- **With the 200-day inside it, the score alone matches the 200-day but does not beat it:** best threshold {pct(best_s['cagr'], 2)}/yr, "
           f"Sharpe {best_s['sharpe']:.2f}, against {pct(U['ma']['cagr'], 2)} / {U['ma']['sharpe']:.2f} for the plain 200-day and "
           f"{pct(U['rule']['cagr'], 2)} / {U['rule']['sharpe']:.2f} for the current rule's signal.",
