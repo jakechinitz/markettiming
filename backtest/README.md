@@ -90,52 +90,52 @@ python pareto_study.py                     # return-versus-drawdown frontier ove
    - Holds T-bills instead of bonds while CPI is above 4%.
    - Costs about 0.4%/yr long-run and cuts 2022-type (stocks and bonds down together) drawdowns by 4–6 pts.
 7. **RSI "buy oversold" doesn't help the rule** ([report/RSI.md](report/RSI.md)).
-   - Buying oversold readings while the rule is defensive never helped. Three versions cost 0.6–1.8%/yr and deepened the 2000–02, 2008 or 2020 drawdowns; the rest were within noise.
+   - Buying oversold readings while the rule is defensive never helped. Three versions cost 0.6–2.0%/yr and deepened the 2000–02, 2008 or 2020 drawdowns; the rest were within noise.
    - The only rule that added more than noise is a Connors-style boost to 60% 3x on 2-day RSI dips while the trend is up: about +0.6%/yr of real timing, concentrated in 1980–1999. It needs daily attention (~15 extra trades a year), and its worst drawdown and worst day are a little deeper.
 8. **Checking weekly instead of monthly doesn't help** ([report/FREQUENCY.md](report/FREQUENCY.md)).
    - Weekly checks average about 0.9%/yr less than monthly (12.8–14.2% depending on the weekday) and switch about twice as often, mostly on whipsaws.
    - Weekly would have helped over the last 5 years (about 9%/yr vs 6%), but lost more over 1990–2008 (about 10.6% vs 12.8%).
-   - The only robust gain from checking more often is dodging a 1987-style crash, which takes daily checks and costs 0.6–1.0%/yr.
+   - The only robust gain from checking more often is dodging a 1987-style crash, which takes daily checks and costs 0.6–0.9%/yr.
 9. **Grace around the 200-day: only on the way back in** ([report/GRACE.md](report/GRACE.md)).
    - Exiting at the line as now, but re-entering only once the S&P is about 2% over its 200-day, added about 0.7%/yr overall and was roughly neutral or better in every era.
      - It skipped failed bear-market rallies: 1969, 2002, and April and December 2022.
      - It cost about 2% when it delayed a real recovery by a month (2019, 2020).
      - Without 2022 it adds only about 0.25%/yr.
    - Grace on the way out (needing a 2–5% break, symmetric bands, two-month confirmation) helps the last 5 years but costs 2–6 pts/yr in some earlier era.
-   - The score changes the 200-day call in about 6% of months and adds about 0.3%/yr.
+   - The score changes the 200-day call in about 6% of months and adds about 0.4%/yr.
 10. **2022 and inflation** ([report/INFLATION.md](report/INFLATION.md)).
     - Above its 200-day the rule holds 3x whatever the score, and inflation only picked T-bills vs Treasuries. In January 2022 the score was +1.5: the Fed hadn't hiked yet (March 16) and the curve hadn't inverted (July).
-    - "Inflation > 4% and Fed hiking → defensive" adds 0.8–1.3%/yr over 65 years (mostly the 1970s) but barely helps 2022 (−29% vs −35%): the selloff began before the first hike, and it misses most of the 2023 rally.
+    - "Inflation > 4% and Fed hiking → defensive" adds 0.6–1.3%/yr over 65 years (mostly the 1970s) but barely helps 2022 (−29% vs −35%): the selloff began before the first hike, and it misses most of the 2023 rally.
     - "No 3x while inflation > 4%" has about the same 65-year return with a higher Sharpe (0.55 vs 0.52) and cuts 2022 to −20%.
-    - Combined with the 2% re-entry band: 14.55%/yr, Sharpe 0.56, 2022 −12% (S&P −18%), last 5 years 11.1% vs 6.1%. Neither change costs more than 0.5%/yr in any era before 2021.
+    - Combined with the 2% re-entry band: 14.6%/yr, Sharpe 0.57, 2022 −12% (S&P −18%), last 5 years 11.1% vs 6.1%. Neither change costs more than 0.5%/yr in any era before 2021.
 11. **Most of the timing value is the 200-day** ([report/SIGNAL.md](report/SIGNAL.md)).
     - Used alone as the switch, the score (with or without the 200-day inside it) is no better than the plain 200-day, and has a lower Sharpe and deeper crashes.
-    - Its information sits at the extremes and is mostly about risk. At ≤ −3 the S&P's next month averaged about 1.5%/yr with a 47% chance of a 10% drop within 3 months; at ≥ +2.5 it averaged 16%/yr with a 6% chance.
+    - Its information sits at the extremes and is mostly about risk. At ≤ −3 the S&P's next month averaged about −1%/yr with a 47% chance of a 10% drop within 3 months; at ≥ +2.5 it averaged 15%/yr with a 6% chance.
     - Since 2000 the valuation and allocation signals have been negative most months, so they act like a constant, not a signal.
-    - As a filter on the 200-day the score adds about 0.3%/yr. Unemployment carries it (−0.9%/yr if dropped); VIX and Fed policy slightly hurt.
-12. **The score has some signal of its own, mostly about risk, and no leverage structure beats the plain rule** ([report/ALPHA.md](report/ALPHA.md)).
-    - With no leverage and no 200-day input, de-grossing SPY when the other seven signals sum to −1 or lower: 10.7%/yr, Sharpe 0.51, max DD −35% (always SPY: 10.5%, 0.42, −55%), better than 98% of the same signal shifted in time. Other thresholds do not pass that test, and combining it with the 200-day adds almost nothing to the 200-day.
-    - Month by month the rest of the score does not forecast returns (t = 1.0) but does forecast volatility. It separates months below the 200-day into harmless and dangerous ones; above the 200-day it barely matters.
-    - More leverage buys return and drawdown in proportion (rule at 1.0x / 1.8x / 2.2x risk-on: 11.2% / 14.2% / 15.4% with max DD −33% / −55% / −65%). Using the score as a leverage dial is ahead of the plain rule at the same exposure by a few tenths in most versions, and not out of sample. Score-only tiers, proportional sizing and 3x + Treasuries add nothing.
-    - An inflation component (CPI YoY > 3% → −1, 2–3% → 0, 1–2% → +1) adds 0.3–0.8%/yr to the rule and passes the shifted-history test at 87–97%. It does not change 2022 or the last 5 years. Timed on the real CPI release calendar (`infl_pub` in the panel) rather than the 2-month lag.
+    - As a filter on the 200-day the score adds about 0.4%/yr. Unemployment carries it (−0.8%/yr if dropped); VIX and Fed policy slightly hurt.
+12. **The score has little signal of its own, mostly about risk, and no leverage structure beats the plain rule** ([report/ALPHA.md](report/ALPHA.md)).
+    - With no leverage and no 200-day input, de-grossing SPY when the other seven signals sum to −1 or lower: 10.5%/yr, Sharpe 0.49, max DD −35% (always SPY: 10.5%, 0.42, −55%), better than 94% of the same signal shifted in time. No threshold reaches 95%, it trailed always holding SPY when picked on one half of history and tested on the other, and combining it with the 200-day adds almost nothing to the 200-day.
+    - Month by month the rest of the score does not forecast returns (t = 1.1) but does forecast volatility. It separates months below the 200-day into harmless and dangerous ones; above the 200-day it barely matters.
+    - More leverage buys return and drawdown in proportion (rule at 1.0x / 1.8x / 2.2x risk-on: 11.3% / 14.3% / 15.5% with max DD −33% / −55% / −65%). Using the score as a leverage dial ranges from −0.6 to +0.3%/yr against the plain rule at the same exposure, and is not reliable out of sample. Score-only tiers, proportional sizing and 3x + Treasuries add nothing.
+    - An inflation component (CPI YoY > 3% → −1, 2–3% → 0, 1–2% → +1) adds 0.4–0.7%/yr to the rule and beats 87–96% of shifted histories. It does not change 2022 or the last 5 years. Timed on the real CPI release calendar (`infl_pub` in the panel) rather than the 2-month lag.
 13. **The simplest rule that works** ([report/SIMPLE.md](report/SIMPLE.md)).
-    - Almost all of the result is the 200-day switch: leverage with no switch 11.7%/yr with an −84% drawdown; with the switch 13.9%, −52%, ahead of SPY in 7 of 7 decades and 88% of 10-year stretches.
-    - Adding a 2% re-entry band: 14.5%, Sharpe 0.55, fewer switches. Adding the score filter as well: 14.9%. The score is worth 0.3–0.5%/yr.
+    - Almost all of the result is the 200-day switch: leverage with no switch 11.8%/yr with an −84% drawdown; with the switch 13.9%, −52%, ahead of SPY in 7 of 7 decades and 88% of 10-year stretches.
+    - Adding a 2% re-entry band: 14.5%, Sharpe 0.55, fewer switches. Adding the score filter as well: 15.0%. The score is worth 0.4–0.6%/yr.
     - The band was roughly neutral before 2022 and paid off in 2022–23 (last 5 years 11.0% against 6.1%).
     - The −52% to −55% drawdown is October 1987 and comes from the leverage, not the rule; the same rule at 1.4x: 13.0%, −43%.
 14. **What the score adds to the 200-day + 2% re-entry rule** ([report/VERSUS.md](report/VERSUS.md)).
-    - With the score (the strategy) 14.9%/yr, without it 14.5%; Sharpe and Sortino are the same. The strategy's drawdowns are deeper and longer (ulcer index 14.3% against 12.5%).
+    - With the score (the strategy) 15.0%/yr, without it 14.5%; Sharpe and Sortino are the same. The strategy's drawdowns are deeper and longer (ulcer index 14.3% against 12.5%).
     - The 200-day rule with a 1.95x risk-on book has the strategy's average exposure and return.
     - The score kept the strategy levered in 29 dips below the 200-day; it came out ahead in 18. In bear markets the score never got it out earlier and kept it in longer in 4 of 13.
     - The two rules have held the same book since 2015.
 15. **Does the score know a real crash from a dip, and when it is over?** ([report/CRASH.md](report/CRASH.md)).
     - At a 200-day break it does: score above 0, the S&P fell 3.6% further on average; −4 or lower (September 2000, November 2007, October 2023), 32%.
-    - Acting on the crash call (all Treasuries for the whole stretch if the score was −3 or lower at the break) lifts the strategy from 14.9% to 15.6%/yr and 2008 from −33% to −18%. Nearly all of the gain is 2000–02 and 2007–09. Not adopted: it breaks the 40% SPY floor.
+    - Acting on the crash call (all Treasuries for the whole stretch if the score was −3 or lower at the break) lifts the strategy from 15.0% to 15.6%/yr and 2008 from −33% to −18%. Nearly all of the gain is 2000–02 and 2007–09. Not adopted: it breaks the 40% SPY floor.
     - An oracle that knew which breaks were real would make 19.0%. The score is 0 or lower at 12 of the 13 real crashes but also at 20 of the 27 dips.
-    - A perfect nowcast, or 1–3 months of foresight on the monthly data, does not improve the rule (14.3–14.6% against 14.9%).
-    - It does not call the bottom (re-levering when the score turns up: 11.5–13.4%, drawdowns to −83%), and a positive score at re-entry was followed by weaker returns than a negative one.
+    - A perfect nowcast, or 1–3 months of foresight on the monthly data, does not improve the rule (14.0–14.6% against 15.0%).
+    - It does not call the bottom (re-levering when the score turns up: 11.6–13.4%, drawdowns to −83%), and a positive score at re-entry was followed by weaker returns than a negative one.
 16. **The return-versus-drawdown frontier** ([report/PARETO.md](report/PARETO.md)): 504 versions varying the risk-on book, the risk-off book, the safe asset and the signal. Drawdowns are the worst at any point on daily closes.
-    - The frontier is close to a straight line set by the amount of 3x: about 0.9 points of return per 5 points of worst drawdown. Sharpe (0.54–0.57) and Sortino (0.74–0.80) barely move along the strategy's leverage ladder; SPY is 0.42 and 0.59.
-    - The strategy's worst drawdown is −55% (October 1987) and −37% outside 1987 (SPY: −55% both ways). With 60% in 3x: 16.3%/yr, −65% and −45%.
+    - The frontier is close to a straight line set by the amount of 3x: about 0.9 points of return per 5 points of worst drawdown. Sharpe (0.54–0.57) and Sortino (0.75–0.80) barely move along the strategy's leverage ladder; SPY is 0.42 and 0.59.
+    - The strategy's worst drawdown is −55% (October 1987) and −39% outside 1987 (SPY: −55% both ways). With 60% in 3x: 16.4%/yr, −65% and −45%.
     - 1987 is not the only route to the worst case: the strategy's risk-on book held through February–March 2020 with no exit loses 51%.
     - The strategy is within 0.3 points of the frontier. Less SPY in the risk-off book and using the score each raised the return in both halves of the history.

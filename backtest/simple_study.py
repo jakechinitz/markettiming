@@ -130,7 +130,7 @@ def main():
         f"Go back only at a month-end close more than 2% above the 200-day. {pct(B['cagr'], 2)}/yr, Sharpe {B['sharpe']:.2f}, max DD {pct(B['maxdd'], 0)}, "
         f"{B['switches']:.1f} switches a year, against {pct(hold['cagr'], 2)} / {hold['sharpe']:.2f} / {pct(hold['maxdd'], 0)} for SPY. It needs one number and no dashboard score.",
         f"- **Best: D, which is C plus the same 2% re-entry.** {pct(D['cagr'], 2)}/yr, Sharpe {D['sharpe']:.2f}, max DD {pct(D['maxdd'], 0)}. "
-        f"The score is worth {pts(D['cagr'] - B['cagr'])} pts/yr on top of B and {pts(C['cagr'] - A['cagr'])} on top of A, about the size of the noise from data revisions (0.3).",
+        f"The score is worth {pts(D['cagr'] - B['cagr'])} pts/yr on top of B and {pts(C['cagr'] - A['cagr'])} on top of A; data revisions alone move results by about 0.3.",
         f"- **Almost all of it is the 200-day switch.** Leverage with no switch: {pct(R['lev']['cagr'], 2)}/yr with a {pct(R['lev']['maxdd'], 0)} drawdown. "
         f"Add the switch (A): {pct(A['cagr'], 2)}, {pct(A['maxdd'], 0)}. Everything after that moves the result by under a point.",
         f"- **Across the dataset:** A to E are each ahead of SPY in " + ", ".join(f"{sum(R[k][n] > hold[n] for n, _, _ in DECADES)}" for k in ("ma", "ma_b", "rule", "rule_b", "rule_bi"))

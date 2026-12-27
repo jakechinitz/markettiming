@@ -1269,13 +1269,20 @@ const DataStore = {
         return data[0];
     },
 
+    // The same day `months` calendar months earlier, held to that month's last day:
+    // 2026-03-31 less 1 month is 2026-02-28. Date.setMonth() rolls over to 2026-03-03
+    // instead, which let month-end decisions read a month not yet published.
+    _monthsBefore(dateStr, months) {
+        const [y, m, d] = dateStr.split('-').map(Number);
+        const last = new Date(Date.UTC(y, m - months, 0)).getUTCDate();
+        return new Date(Date.UTC(y, m - 1 - months, Math.min(d, last))).toISOString().substring(0, 10);
+    },
+
     getLaggedValue(seriesName, dateStr, lagMonths) {
         const data = this.processed[seriesName];
         if (!data || data.length === 0) return null;
 
-        const targetDate = new Date(dateStr);
-        targetDate.setMonth(targetDate.getMonth() - lagMonths);
-        const targetStr = targetDate.toISOString().substring(0, 10);
+        const targetStr = this._monthsBefore(dateStr, lagMonths);
 
         let result = null;
         for (const d of data) {
