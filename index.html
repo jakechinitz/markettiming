@@ -4,6 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Market Timing Dashboard</title>
+    <script>
+        // Light by default; dark only if the viewer chose it. Runs before the page paints.
+        try { if (localStorage.getItem('theme') === 'dark') document.documentElement.dataset.theme = 'dark'; } catch (e) {}
+    </script>
     <link rel="stylesheet" href="style.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
@@ -13,8 +17,11 @@
 <body>
     <header>
         <div class="header-content">
-            <h1>Market Timing Dashboard</h1>
-            <p class="subtitle">Quantitative indicators for equity market analysis</p>
+            <div>
+                <h1>Market Timing Dashboard</h1>
+                <p class="subtitle">Quantitative indicators for equity market analysis</p>
+            </div>
+            <button id="theme-toggle" class="theme-toggle" type="button">Dark mode</button>
         </div>
         <nav>
             <button class="tab-btn active" data-tab="charts">Charts</button>
@@ -228,6 +235,11 @@
                     <canvas id="chart-strategy"></canvas>
                 </div>
 
+                <div class="backtest-mode">
+                    <label class="toggle-item"><input type="checkbox" id="backtest_levered" autocomplete="off"> <span><strong>Show the leveraged strategy</strong><br>Switches the chart and all results below to the 60% S&amp;P 500 + 40% 3x strategy, with dividends and costs.</span></label>
+                    <div id="backtest-mode-status" class="call-line call-warn" role="status"></div>
+                </div>
+
                 <div class="chart-container">
                     <canvas id="chart-backtest"></canvas>
                 </div>
@@ -235,6 +247,8 @@
                 <div id="strategy-stats" class="strategy-stats">
                     <p class="no-data">Load data to see backtest results</p>
                 </div>
+
+                <div id="strategy-details" class="strategy-details"></div>
             </section>
         </div>
 
@@ -273,7 +287,7 @@
                     <p><strong>Go defensive</strong> when the S&amp;P 500 closes the month below its 200-day average <em>and</em> the composite score is 0 or lower.</p>
                     <p><strong>Return to the normal book</strong> when a month-end close is more than 2% above the 200-day average, or the score turns positive.</p>
                     <p><strong>Backtest, 1962 to December 2026:</strong> 15.0% a year against 10.5% for the S&amp;P 500; Sharpe 0.55 against 0.42; Sortino 0.76 against 0.59; worst calendar year −25% against −37%. It was ahead of the S&amp;P 500 in all 7 decades and in 91% of 10-year stretches, and its worst 10 years returned +4.9% a year (S&amp;P 500: −3.4%). The 3x fund is modelled as three times the daily return less financing on the borrowed part (fed funds + 0.75%) and a 0.91% expense ratio, with 5 basis points per trade.</p>
-                    <p><strong>Limits:</strong> the worst drawdown is −55%, the same as holding the S&amp;P 500. It comes from October 1987, a crash from above the 200-day average that no month-end rule sees coming; only a smaller 3x position reduces it. Over the last 5 years the strategy returned 11.0% a year against 11.8% for the S&amp;P 500.</p>
+                    <p><strong>Limits:</strong> the worst drawdown is −55%, the same as holding the S&amp;P 500. It comes from October 1987, a crash from above the 200-day average that no month-end rule sees coming; only a smaller 3x position reduces it. Over the 5 years to December 31, 2026 the strategy returned 9.0% a year against 10.4% for the S&amp;P 500.</p>
                     <p><strong>Where the return comes from:</strong> mostly the 200-day switch, which keeps the leverage out of volatile markets. The same strategy without the score returns 14.5% a year. The score adds about 0.5 points by keeping the book levered through dips that were not bear markets: when the score was above 0 at a break below the 200-day, the S&amp;P 500 fell 3.6% further on average and never more than 11%.</p>
                     <p><strong>Tested and not adopted:</strong> acting on a perfect nowcast of the monthly data, re-levering when the score turns up before the 200-day recovers, a lower score threshold, and moving entirely to Treasuries when the score is very negative at the break. Details: <a href="https://github.com/jakechinitz/markettiming/blob/HEAD/backtest/report/SIMPLE.md" target="_blank" rel="noopener noreferrer">the rule ladder</a>, <a href="https://github.com/jakechinitz/markettiming/blob/HEAD/backtest/report/VERSUS.md" target="_blank" rel="noopener noreferrer">with and without the score</a>, <a href="https://github.com/jakechinitz/markettiming/blob/HEAD/backtest/report/CRASH.md" target="_blank" rel="noopener noreferrer">crashes and recoveries</a>.</p>
                     <p>The allocation model on the Strategy tab is the unlevered version of the same conditions (100% / 80% / 60% / 40% equity). The options there are ticked by default to match this strategy; unticking the 2% re-entry band shows the call without it.</p>
@@ -347,7 +361,7 @@
                     <p><strong>Unemployment</strong> (published ~1 week after the month ends): a regression of the change in the rate on the monthly change in initial (ICSA) and continued (CCSA) jobless claims. Month-to-month moves are mostly survey noise, so in normal months it stays close to "no change"; it reacts when claims move sharply, as in 2020.</p>
                     <p><strong>Equity Allocation</strong> (Fed Z.1, ~2.5 months after the quarter ends): the last reading is grown with the S&amp;P 500 since that quarter's end, holding non-equity assets fixed. Typical error: <strong>0.5pp</strong> (old method: 1.9pp).</p>
                     <p><strong>CAPE and P/IE</strong>: months after the latest reported earnings use current prices with the latest earnings.</p>
-                    <p>Nowcasts are used only for the current reading, never in the backtest. They appear as <span style="color:#ff79c6">dashed pink lines</span> on charts, and are labeled in the strategy signals.</p>
+                    <p>Nowcasts are used only for the current reading, never in the backtest. They appear as <span style="color:var(--nowcast)">dashed pink lines</span> on charts, and are labeled in the strategy signals.</p>
                 </div>
 
                 <div class="about-card">
@@ -377,6 +391,7 @@
     <script src="data.js"></script>
     <script src="charts.js"></script>
     <script src="strategy.js"></script>
+    <script src="analytics.js"></script>
     <script src="app.js"></script>
 </body>
 </html>

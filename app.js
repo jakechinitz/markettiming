@@ -13,6 +13,25 @@
         });
     });
 
+    // Light/dark toggle, remembered in this browser
+    const themeBtn = document.getElementById('theme-toggle');
+    const isDark = () => document.documentElement.dataset.theme === 'dark';
+    const labelThemeBtn = () => { themeBtn.textContent = isDark() ? 'Light mode' : 'Dark mode'; };
+    labelThemeBtn();
+    themeBtn.addEventListener('click', () => {
+        const theme = isDark() ? 'light' : 'dark';
+        document.documentElement.dataset.theme = theme;
+        try { localStorage.setItem('theme', theme); } catch (e) { /* storage blocked: lasts until reload */ }
+        CONFIG.applyTheme(theme);
+        labelThemeBtn();
+        // Charts take their colors when drawn, so redraw any that are already up
+        if (Object.keys(Charts.instances).length > 0) {
+            Charts.renderAllCharts();
+            Strategy.renderStrategyChart();
+            Strategy.renderBacktest();
+        }
+    });
+
     // Auto-load data on page load — API keys are built into config
     loadAllData();
 })();

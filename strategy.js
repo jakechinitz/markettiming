@@ -151,16 +151,38 @@ const Strategy = {
         };
     },
 
+    // Is `dateStr`, the newest close on file, the last trading day of its month? True once its last
+    // weekday is over (New York time), or from 4pm on that day. A close more than one weekday short of
+    // month-end is never accepted: then the month-end price is missing, not decided.
+    monthIsComplete(dateStr, now = new Date()) {
+        const [y, m, d] = dateStr.split('-').map(Number);
+        const isWeekday = day => { const w = new Date(Date.UTC(y, m - 1, day)).getUTCDay(); return w !== 0 && w !== 6; };
+        const length = new Date(Date.UTC(y, m, 0)).getUTCDate();
+        let after = 0, lastWeekday = d;
+        for (let k = d + 1; k <= length; k++) if (isWeekday(k)) { after++; lastWeekday = k; }
+        if (after > 1) return false;       // one is allowed for an exchange holiday (Good Friday, Memorial Day)
+
+        const p = {};
+        new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' })
+            .formatToParts(now).forEach(x => { p[x.type] = x.value; });
+        const today = `${p.year}-${p.month}-${p.day}`;
+        if (today > `${dateStr.substring(0, 8)}${String(lastWeekday).padStart(2, '0')}`) return true;
+        return after === 0 && today === dateStr && Number(p.hour) >= 16;
+    },
+
     // inForce: decided at the last completed month-end close. latest: the same test at the
     // newest close, which becomes the decision if that close is the month's last.
+    // decided: the newest close IS the last completed month-end, so the two are the same.
+    // previous: the decision a month before the one in force.
     leveragedCall(toggles) {
         const sp = (DataStore.processed.sp500 || []).filter(d => d.ma200 !== null && d.ma200 !== undefined);
         const monthly = DataStore.getMonthlyValues(sp);
         if (monthly.length < 2) return null;
-        return {
-            inForce: this.leveragedDecision(monthly[monthly.length - 2], toggles),
-            latest: this.leveragedDecision(monthly[monthly.length - 1], toggles),
-        };
+        const last = monthly.length - 1;
+        const decided = this.monthIsComplete(monthly[last].date);
+        const k = decided ? last : last - 1;
+        const at = i => (i >= 0 ? this.leveragedDecision(monthly[i], toggles) : null);
+        return { inForce: at(k), latest: at(last), previous: at(k - 1), decided };
     },
 
     renderLeveragedCall(signals) {
@@ -180,7 +202,17 @@ const Strategy = {
             return t;
         };
         const name = d => d.defensive ? 'Defensive' : 'Levered';
-        const { inForce: a, latest: b } = call;
+        const { inForce: a, latest: b, previous, decided } = call;
+
+        // The month whose close decides next: the one after the newest close if that month is done
+        const nextMonth = decided ? month(DataStore._monthsBefore(b.date, -1)) : month(b.date);
+        const nyMonth = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit' }).format(new Date()).substring(0, 7);
+        const missing = !decided && nyMonth > b.date.substring(0, 7)
+            ? `<div class="call-line call-warn">The ${month(b.date)} month-end close has not loaded yet, so this call may be out of date.</div>` : '';
+        const moved = decided && previous
+            ? (previous.book === a.book
+                ? ` No change from the ${month(previous.date)} call.`
+                : ` <strong>Changed</strong> from ${previous.book}: trade on the first trading day of ${nextMonth}.`) : '';
 
         let next;
         if (b.defensive) {
@@ -207,10 +239,10 @@ const Strategy = {
                 <span class="call-badge ${a.defensive ? 'defensive' : 'levered'}">${name(a)}</span>
             </div>
             <div class="call-hold">Hold ${a.book}</div>
-            <div class="call-line">Set at the <strong>${day(a.date)}</strong> close: ${where(a)}; score ${sc(a.score)}.</div>
-            <div class="call-line">At the latest close (<strong>${day(b.date)}</strong>): <strong>${name(b)}</strong>. ${where(b)}; score ${sc(b.score)} on published data${nowcast}.${changes}</div>
-            <div class="call-line">Next check: the ${month(b.date)} month-end close. ${next}</div>
-            ${safeNote}${optionNote}`;
+            <div class="call-line">Set at the <strong>${day(a.date)}</strong> close: ${where(a)}; score ${sc(a.score)}${decided ? ` on published data${nowcast}` : ''}.${moved}</div>
+            ${decided ? '' : `<div class="call-line">At the latest close (<strong>${day(b.date)}</strong>): <strong>${name(b)}</strong>. ${where(b)}; score ${sc(b.score)} on published data${nowcast}.${changes}</div>`}
+            <div class="call-line">Next check: the ${nextMonth} month-end close. ${next}</div>
+            ${missing}${safeNote}${optionNote}`;
     },
 
     // The allocation table and its note, rebuilt from the ticked options.
@@ -272,6 +304,9 @@ const Strategy = {
             this.renderRules(signals);
             if (typeof renderUnifiedDataTable === 'function') renderUnifiedDataTable();
         });
+
+        const box = document.getElementById('backtest_levered');
+        if (box) box.addEventListener('change', () => this.toggleLeveragedBacktest());
 
         this.controlsInitialized = true;
     },
@@ -734,7 +769,7 @@ const Strategy = {
                         data: timeline.map(d => d.score),
                         borderColor: CONFIG.COLORS.yellow,
                         backgroundColor: timeline.map(d =>
-                            d.score > 0 ? 'rgba(52, 211, 153, 0.2)' : d.score < 0 ? 'rgba(248, 113, 113, 0.2)' : 'rgba(251, 191, 36, 0.2)'
+                            d.score > 0 ? CONFIG.tint('green', 0.2) : d.score < 0 ? CONFIG.tint('red', 0.2) : CONFIG.tint('yellow', 0.2)
                         ),
                         fill: true,
                         borderWidth: 2,
@@ -762,17 +797,38 @@ const Strategy = {
                     y: {
                         ...CONFIG.CHART_DEFAULTS.scales.y,
                         position: 'left',
-                        title: { display: true, text: 'Composite Score', color: '#6b7084', font: { size: 11 } },
+                        title: { display: true, text: 'Composite Score', color: CONFIG.COLORS.muted, font: { size: 11 } },
                     },
                     y1: {
                         ...CONFIG.CHART_DEFAULTS.scales.y,
                         position: 'right',
                         grid: { drawOnChartArea: false },
-                        title: { display: true, text: 'S&P 500', color: '#6b7084', font: { size: 11 } },
+                        title: { display: true, text: 'S&P 500', color: CONFIG.COLORS.muted, font: { size: 11 } },
                     },
                 },
             },
         });
+    },
+
+    // Ticking the box near the chart swaps the composite model for the leveraged strategy.
+    async toggleLeveragedBacktest() {
+        const box = document.getElementById('backtest_levered');
+        const status = document.getElementById('backtest-mode-status');
+        status.textContent = '';
+        if (box.checked && !DataStore.backtestExtras) {
+            box.disabled = true;
+            status.textContent = 'Loading dividend and Treasury data...';
+            try {
+                await DataStore.loadBacktestExtras();
+                status.textContent = '';
+            } catch (err) {
+                box.checked = false;
+                console.error('Leveraged backtest data:', err);
+                status.textContent = 'Could not load the dividend and Treasury data this backtest needs. Try again in a minute.';
+            }
+            box.disabled = false;
+        }
+        this.renderBacktest();
     },
 
     renderBacktest() {
@@ -780,83 +836,12 @@ const Strategy = {
         if (!sp || sp.length === 0) return;
 
         const toggles = this.getActiveToggles();
-        const monthly = DataStore.getMonthlyValues(sp);
-
-        let strategyValue = 10000;
-        let buyHoldValue = 10000;
-        const strategyLine = [];
-        const buyHoldLine = [];
-
-        // Active put hedge state (for put_hedge toggle)
-        let activePut = null; // { entryMonth, strike, entryPrice, numPuts, premiumSpent, expiryMonth }
-
-        for (let i = 1; i < monthly.length; i++) {
-            const prevPrice = monthly[i - 1].value;
-            const currPrice = monthly[i].value;
-            if (prevPrice <= 0) continue;
-            const ret = (currPrice - prevPrice) / prevPrice;
-
-            const lagged = this.computeLaggedScore(monthly[i - 1].date);
-            const trendSignal = this.gatedTrend(lagged.context.trend ?? 0, monthly[i - 1].date, toggles);
-            const baseAlloc = this.scoreToAllocation(lagged.score, trendSignal, toggles.full_100);
-
-            strategyValue *= (1 + ret * baseAlloc);
-            buyHoldValue *= (1 + ret);
-
-            // ─── Put hedge logic ─────────────────────────────────────
-            if (toggles.put_hedge) {
-                const putThreshold = toggles.put_hedge_threshold ?? 0;
-                const shouldHedge = lagged.score <= putThreshold && trendSignal === -1;
-
-                // Check if active put should be settled
-                if (activePut) {
-                    const monthsHeld = i - activePut.entryMonth;
-                    const intrinsic = Math.max(0, activePut.strike - currPrice) * activePut.numPuts;
-                    const isExpired = monthsHeld >= this.PUT_HEDGE.TENOR_MONTHS;
-                    // Sell when ITM (puts "print") or at expiry
-                    const isITM = currPrice < activePut.strike;
-
-                    if (isITM || isExpired) {
-                        if (isITM) {
-                            // Reprice with remaining time value using BS
-                            const remainingT = Math.max(0, this.PUT_HEDGE.TENOR_MONTHS - monthsHeld) / 12;
-                            const vol = this.getImpliedVol(monthly[i].date);
-                            const putVal = this.bsPutPrice(currPrice, activePut.strike, remainingT, vol) * currPrice;
-                            const totalValue = putVal * activePut.numPuts;
-                            strategyValue += totalValue;
-                        }
-                        // else: expired OTM, worthless — premium already deducted
-                        activePut = null;
-                    }
-                }
-
-                // Buy new puts if in crisis and no active position
-                if (shouldHedge && !activePut) {
-                    const premium = strategyValue * this.PUT_HEDGE.PREMIUM_PCT;
-                    const strike = currPrice * (1 - this.PUT_HEDGE.STRIKE_OTM);
-                    const vol = this.getImpliedVol(monthly[i].date);
-                    const putCostPerUnit = this.bsPutPrice(currPrice, strike, this.PUT_HEDGE.TENOR_MONTHS / 12, vol) * currPrice;
-
-                    if (putCostPerUnit > 0) {
-                        const numPuts = premium / putCostPerUnit;
-                        strategyValue -= premium; // pay the premium
-                        activePut = {
-                            entryMonth: i,
-                            entryPrice: currPrice,
-                            strike,
-                            numPuts,
-                            premiumSpent: premium,
-                            expiryMonth: i + this.PUT_HEDGE.TENOR_MONTHS,
-                        };
-                    }
-                }
-            }
-
-            strategyLine.push({ date: monthly[i].date, value: strategyValue });
-            buyHoldLine.push({ date: monthly[i].date, value: buyHoldValue });
-        }
-
-        if (strategyLine.length === 0) return;
+        const box = document.getElementById('backtest_levered');
+        const levered = !!(box && box.checked && DataStore.backtestExtras);
+        const bt = levered ? Backtest.runLeveraged(toggles, DataStore.backtestExtras) : Backtest.runComposite(toggles);
+        if (!bt) return;
+        const name = levered ? 'Leveraged strategy' : 'Strategy';
+        const points = Backtest.monthEnds(bt.dates);
 
         Charts.destroy('chart-backtest');
         const ctx = document.getElementById('chart-backtest').getContext('2d');
@@ -864,19 +849,19 @@ const Strategy = {
         Charts.instances['chart-backtest'] = new Chart(ctx, {
             type: 'line',
             data: {
-                labels: strategyLine.map(d => d.date),
+                labels: points.map(i => bt.dates[i]),
                 datasets: [
                     {
-                        label: 'Strategy ($10k)',
-                        data: strategyLine.map(d => d.value),
+                        label: `${name} ($10k)`,
+                        data: points.map(i => bt.strat[i]),
                         borderColor: CONFIG.COLORS.green,
                         borderWidth: 2,
                         pointRadius: 0,
                         tension: 0.1,
                     },
                     {
-                        label: 'Buy & Hold ($10k)',
-                        data: buyHoldLine.map(d => d.value),
+                        label: levered ? 'Buy & Hold with dividends ($10k)' : 'Buy & Hold ($10k)',
+                        data: points.map(i => bt.bench[i]),
                         borderColor: CONFIG.COLORS.blue,
                         borderWidth: 2,
                         pointRadius: 0,
@@ -890,8 +875,10 @@ const Strategy = {
                     ...CONFIG.CHART_DEFAULTS.plugins,
                     title: {
                         display: true,
-                        text: 'Lag-Aware Backtest: Strategy vs Buy & Hold (starting $10,000)',
-                        color: '#e8e9ed',
+                        text: levered
+                            ? 'Leveraged Strategy vs Buy & Hold (starting $10,000, log scale)'
+                            : 'Lag-Aware Backtest: Strategy vs Buy & Hold (starting $10,000)',
+                        color: CONFIG.COLORS.white,
                         font: { size: 13, weight: '600' },
                     },
                 },
@@ -899,79 +886,50 @@ const Strategy = {
                     x: { ...CONFIG.CHART_DEFAULTS.scales.x },
                     y: {
                         ...CONFIG.CHART_DEFAULTS.scales.y,
-                        title: { display: true, text: 'Portfolio Value ($)', color: '#6b7084', font: { size: 11 } },
+                        type: levered ? 'logarithmic' : 'linear',
+                        title: { display: true, text: 'Portfolio Value ($)', color: CONFIG.COLORS.muted, font: { size: 11 } },
                         ticks: {
-                            color: '#6b7084',
+                            color: CONFIG.COLORS.muted,
                             font: { size: 10 },
-                            callback: v => '$' + v.toLocaleString(undefined, { maximumFractionDigits: 0 }),
+                            // On the log scale label only 1, 2 and 5 times a power of ten
+                            callback: v => (levered && ![1, 2, 5].includes(Math.round(v / 10 ** Math.floor(Math.log10(v) + 1e-9) * 100) / 100)
+                                ? null : '$' + v.toLocaleString(undefined, { maximumFractionDigits: 0 })),
                         },
                     },
                 },
             },
         });
 
-        this.renderStats(strategyLine, buyHoldLine);
+        const a = Backtest.lineMetrics(bt.dates, bt.strat, bt.cash);
+        const b = Backtest.lineMetrics(bt.dates, bt.bench, bt.cash);
+        this.renderStats(a, b, toggles, levered);
+        Backtest.renderDetails(bt, a, b, name);
     },
 
-    renderStats(strategyLine, buyHoldLine) {
+    renderStats(a, b, toggles, levered) {
         const container = document.getElementById('strategy-stats');
         if (!container) return;
 
-        const activeToggleLabels = this.ADVANCED_TOGGLES
-            .filter(t => this.getActiveToggles()[t.id])
-            .map(t => t.label);
-
-        const stratFinal = strategyLine[strategyLine.length - 1].value;
-        const bhFinal = buyHoldLine[buyHoldLine.length - 1].value;
-
-        const startDate = new Date(strategyLine[0].date);
-        const endDate = new Date(strategyLine[strategyLine.length - 1].date);
-        const years = Math.max((endDate - startDate) / (365.25 * 24 * 60 * 60 * 1000), 1 / 12);
-
-        const stratCAGR = (Math.pow(stratFinal / 10000, 1 / years) - 1) * 100;
-        const bhCAGR = (Math.pow(bhFinal / 10000, 1 / years) - 1) * 100;
-
-        const stratDD = this.maxDrawdown(strategyLine.map(d => d.value));
-        const bhDD = this.maxDrawdown(buyHoldLine.map(d => d.value));
-
-        container.innerHTML = `
+        const on = this.ADVANCED_TOGGLES.filter(t => toggles[t.id] && (!levered || t.id === 'reentry_band')).map(t => t.label);
+        const usd = v => '$' + v.toLocaleString(undefined, { maximumFractionDigits: 0 });
+        const C = CONFIG.COLORS;
+        const card = (label, value, color) => `
             <div class="stat-card">
-                <div class="stat-label">Strategy CAGR</div>
-                <div class="stat-value" style="color: ${CONFIG.COLORS.green}">${stratCAGR.toFixed(1)}%</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-label">Buy & Hold CAGR</div>
-                <div class="stat-value" style="color: ${CONFIG.COLORS.blue}">${bhCAGR.toFixed(1)}%</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-label">Strategy Max DD</div>
-                <div class="stat-value" style="color: ${CONFIG.COLORS.red}">${stratDD.toFixed(1)}%</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-label">Buy & Hold Max DD</div>
-                <div class="stat-value" style="color: ${CONFIG.COLORS.red}">${bhDD.toFixed(1)}%</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-label">Strategy Final Value</div>
-                <div class="stat-value">$${stratFinal.toLocaleString(undefined, { maximumFractionDigits: 0 })}</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-label">Buy & Hold Final Value</div>
-                <div class="stat-value">$${bhFinal.toLocaleString(undefined, { maximumFractionDigits: 0 })}</div>
-            </div>
-            <p class="lag-note">Backtest uses publication-lagged data: S&P/VIX/yield curve/Fed Funds real-time, unemployment 1mo, CPI 2mo, allocation 1mo, CAPE/P-IE 2mo.</p>
-            <p class="lag-note">Advanced toggles: ${activeToggleLabels.length ? activeToggleLabels.join(' | ') : 'None (base model only)'}</p>
-        `;
-    },
-
-    maxDrawdown(values) {
-        let peak = values[0];
-        let maxDD = 0;
-        for (const v of values) {
-            if (v > peak) peak = v;
-            const dd = ((peak - v) / peak) * 100;
-            if (dd > maxDD) maxDD = dd;
-        }
-        return maxDD;
+                <div class="stat-label">${label}</div>
+                <div class="stat-value"${color ? ` style="color: ${color}"` : ''}>${value}</div>
+            </div>`;
+        container.innerHTML = [
+            card('Strategy CAGR', `${(a.cagr * 100).toFixed(1)}%`, C.green),
+            card('Buy & Hold CAGR', `${(b.cagr * 100).toFixed(1)}%`, C.blue),
+            card('Strategy Max DD', `${(-a.maxDD * 100).toFixed(1)}%`, C.red),
+            card('Buy & Hold Max DD', `${(-b.maxDD * 100).toFixed(1)}%`, C.red),
+            card('Strategy Final Value', usd(a.final)),
+            card('Buy & Hold Final Value', usd(b.final)),
+        ].join('') + `
+            <p class="lag-note">${levered
+                ? 'Leveraged strategy: decided at each month-end close and traded at the next close. Both lines include dividends, so Buy &amp; Hold is higher here than in the standard backtest. Costs included: 0.91% a year for the 3x fund, borrowing at fed funds + 0.75%, and 0.05% per trade. The 3x fund and 10-year Treasuries are simulated. Taxes are not included. This starts in 1992, so it misses the October 1987 crash, when the strategy\'s worst drawdown in the full 1962 study was −55%.'
+                : 'Standard backtest: S&amp;P 500 price only, so dividends are left out of both lines and uninvested cash earns nothing.'}</p>
+            <p class="lag-note">Scores use publication-lagged data: S&P/VIX/yield curve/Fed Funds real-time, unemployment 1mo, CPI 2mo, allocation 1mo, CAPE/P-IE 2mo.</p>
+            <p class="lag-note">Options applied: ${on.length ? on.join(' | ') : 'None'}${levered ? '. "100% when not reducing" and the put hedge do not apply to the leveraged strategy' : ''}</p>`;
     },
 };

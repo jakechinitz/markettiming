@@ -276,6 +276,16 @@ const DataStore = {
         return this._parseYahooJson(json, symbol);
     },
 
+    // Series only the leveraged backtest needs: S&P 500 with dividends, 10-year Treasury yield,
+    // 13-week T-bill yield. Loaded the first time that backtest is switched on.
+    backtestExtras: null,
+    async loadBacktestExtras() {
+        if (this.backtestExtras) return this.backtestExtras;
+        const [sp500tr, tnx, irx] = await Promise.all(['^SP500TR', '^TNX', '^IRX'].map(s => this.fetchYahoo(s)));
+        this.backtestExtras = { sp500tr, tnx, irx };
+        return this.backtestExtras;
+    },
+
     // ─── Shiller data fetcher (XLS primary, CSV fallback) ───────────
     // Returns [{date, sp500, dividend, earnings, cape, cpi}, ...]
 
