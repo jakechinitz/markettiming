@@ -83,7 +83,7 @@ jobs:
           mkdir -p data/yahoo
           PERIOD1=$(date -d "35 years ago" +%s)
           PERIOD2=$(date +%s)
-          for SYMBOL in "^GSPC" "^VIX"; do
+          for SYMBOL in "^GSPC" "^VIX" "^SP500TR" "^TNX" "^IRX"; do
             ENCODED=$(python3 -c "import urllib.parse; print(urllib.parse.quote('$SYMBOL'))")
             FILENAME=$(echo "$SYMBOL" | tr -d '^')
             echo "Fetching $SYMBOL..."

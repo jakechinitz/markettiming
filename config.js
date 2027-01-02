@@ -45,20 +45,65 @@ const CONFIG = {
         FED_FUNDS: 0,   // daily effective rate is observable next business day; FOMC decisions are public immediately
     },
 
-    // Chart colors
-    COLORS: {
-        blue: '#4f8ff7',
-        green: '#34d399',
-        red: '#f87171',
-        yellow: '#fbbf24',
-        purple: '#a78bfa',
-        orange: '#fb923c',
-        cyan: '#22d3ee',
-        gray: '#6b7084',
-        white: '#e8e9ed',
-        nowcast: '#ff79c6',
-        gridLine: 'rgba(45, 48, 72, 0.5)',
-        gridLineLight: 'rgba(45, 48, 72, 0.3)',
+    // Chart colors per theme. Page colors are the CSS variables in style.css.
+    // COLORS holds the active set; applyTheme() fills it.
+    THEMES: {
+        light: {
+            blue: '#2563eb',
+            green: '#059669',
+            red: '#dc2626',
+            yellow: '#b45309',
+            purple: '#7c3aed',
+            orange: '#a16207',
+            cyan: '#0891b2',
+            gray: '#666c7e',
+            muted: '#666c7e',
+            white: '#1a1d27',       // strongest text
+            legend: '#4b5163',
+            nowcast: '#be185d',
+            nowcastLine: '#be185d',
+            gridLineLight: 'rgba(26, 29, 39, 0.08)',
+            tooltipBg: '#ffffff',
+            tooltipBorder: '#dde0e8',
+        },
+        dark: {
+            blue: '#4f8ff7',
+            green: '#34d399',
+            red: '#f87171',
+            yellow: '#fbbf24',
+            purple: '#a78bfa',
+            orange: '#fb923c',
+            cyan: '#22d3ee',
+            gray: '#6b7084',
+            muted: '#6b7084',
+            white: '#e8e9ed',
+            legend: '#9ca0b0',
+            nowcast: '#ff79c6',
+            nowcastLine: 'rgba(167, 139, 250, 0.75)',
+            gridLineLight: 'rgba(45, 48, 72, 0.3)',
+            tooltipBg: '#1e2130',
+            tooltipBorder: '#2d3048',
+        },
+    },
+    COLORS: {},
+
+    // A palette color at the given opacity, e.g. tint('blue', 0.1)
+    tint(name, alpha) {
+        const n = parseInt(this.COLORS[name].slice(1), 16);
+        return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+    },
+
+    applyTheme(theme) {
+        const c = Object.assign(this.COLORS, this.THEMES[theme]);
+        const { plugins, scales } = this.CHART_DEFAULTS;
+        plugins.legend.labels.color = c.legend;
+        Object.assign(plugins.tooltip, {
+            backgroundColor: c.tooltipBg, titleColor: c.white, bodyColor: c.legend, borderColor: c.tooltipBorder,
+        });
+        for (const axis of [scales.x, scales.y]) {
+            axis.grid.color = c.gridLineLight;
+            axis.ticks.color = c.muted;
+        }
     },
 
     // Strategy thresholds — all z-score based (standard deviations from mean)
@@ -74,7 +119,7 @@ const CONFIG = {
         YIELD_CURVE_INVERSION: 0, // spread below 0 = inverted = bearish
     },
 
-    // Default chart options
+    // Default chart options (colors come from applyTheme)
     CHART_DEFAULTS: {
         responsive: true,
         maintainAspectRatio: false,
@@ -85,17 +130,12 @@ const CONFIG = {
         plugins: {
             legend: {
                 labels: {
-                    color: '#9ca0b0',
                     font: { size: 11 },
                     usePointStyle: true,
                     pointStyleWidth: 10,
                 },
             },
             tooltip: {
-                backgroundColor: '#1e2130',
-                titleColor: '#e8e9ed',
-                bodyColor: '#9ca0b0',
-                borderColor: '#2d3048',
                 borderWidth: 1,
                 padding: 10,
                 cornerRadius: 6,
@@ -107,25 +147,24 @@ const CONFIG = {
             x: {
                 type: 'time',
                 grid: {
-                    color: 'rgba(45, 48, 72, 0.3)',
                     drawBorder: false,
                 },
                 ticks: {
-                    color: '#6b7084',
                     font: { size: 10 },
                     maxTicksLimit: 12,
                 },
             },
             y: {
                 grid: {
-                    color: 'rgba(45, 48, 72, 0.3)',
                     drawBorder: false,
                 },
                 ticks: {
-                    color: '#6b7084',
                     font: { size: 10 },
                 },
             },
         },
     },
 };
+
+// Light unless the viewer has picked dark (the script in index.html's head sets the attribute)
+CONFIG.applyTheme(typeof document !== 'undefined' && document.documentElement?.dataset?.theme === 'dark' ? 'dark' : 'light');
