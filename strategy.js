@@ -307,6 +307,8 @@ const Strategy = {
 
         const box = document.getElementById('backtest_levered');
         if (box) box.addEventListener('change', () => this.toggleLeveragedBacktest());
+        const logBox = document.getElementById('backtest_log');
+        if (logBox) logBox.addEventListener('change', () => this.renderBacktest());
 
         this.controlsInitialized = true;
     },
@@ -836,6 +838,7 @@ const Strategy = {
         const toggles = this.getActiveToggles();
         const box = document.getElementById('backtest_levered');
         const levered = !!(box && box.checked && DataStore.backtestExtras);
+        const log = !!document.getElementById('backtest_log')?.checked;
         const bt = levered ? Backtest.runLeveraged(toggles, DataStore.backtestExtras) : Backtest.runComposite(toggles);
         if (!bt) return;
         const name = levered ? 'Leveraged strategy' : 'Strategy';
@@ -873,9 +876,7 @@ const Strategy = {
                     ...CONFIG.CHART_DEFAULTS.plugins,
                     title: {
                         display: true,
-                        text: levered
-                            ? 'Leveraged Strategy vs Buy & Hold (starting $10,000, log scale)'
-                            : 'Lag-Aware Backtest: Strategy vs Buy & Hold (starting $10,000)',
+                        text: `${levered ? 'Leveraged Strategy' : 'Lag-Aware Backtest: Strategy'} vs Buy & Hold (starting $10,000${log ? ', log scale' : ''})`,
                         color: CONFIG.COLORS.white,
                         font: { size: 13, weight: '600' },
                     },
@@ -884,13 +885,13 @@ const Strategy = {
                     x: { ...CONFIG.CHART_DEFAULTS.scales.x },
                     y: {
                         ...CONFIG.CHART_DEFAULTS.scales.y,
-                        type: levered ? 'logarithmic' : 'linear',
+                        type: log ? 'logarithmic' : 'linear',
                         title: { display: true, text: 'Portfolio Value ($)', color: CONFIG.COLORS.muted, font: { size: 11 } },
                         ticks: {
                             color: CONFIG.COLORS.muted,
                             font: { size: 10 },
                             // On the log scale label only 1, 2 and 5 times a power of ten
-                            callback: v => (levered && ![1, 2, 5].includes(Math.round(v / 10 ** Math.floor(Math.log10(v) + 1e-9) * 100) / 100)
+                            callback: v => (log && ![1, 2, 5].includes(Math.round(v / 10 ** Math.floor(Math.log10(v) + 1e-9) * 100) / 100)
                                 ? null : '$' + v.toLocaleString(undefined, { maximumFractionDigits: 0 })),
                         },
                     },
