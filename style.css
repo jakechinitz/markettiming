@@ -488,6 +488,12 @@ main {
     margin-left: 0.35rem;
 }
 
+/* In the rules list the tags describe timing, not a nowcast, so they are not pink */
+.rules-list .nowcast-badge {
+    background: color-mix(in srgb, var(--accent) var(--tint), transparent);
+    color: var(--accent);
+}
+
 /* Lag note under backtest stats */
 .lag-note {
     grid-column: 1 / -1;

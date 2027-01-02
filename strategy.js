@@ -768,9 +768,7 @@ const Strategy = {
                         label: 'Composite Score (lag-aware; latest = nowcast)',
                         data: timeline.map(d => d.score),
                         borderColor: CONFIG.COLORS.yellow,
-                        backgroundColor: timeline.map(d =>
-                            d.score > 0 ? CONFIG.tint('green', 0.2) : d.score < 0 ? CONFIG.tint('red', 0.2) : CONFIG.tint('yellow', 0.2)
-                        ),
+                        backgroundColor: CONFIG.tint('yellow', 0.15),   // one fill color: the area cannot change color at zero
                         fill: true,
                         borderWidth: 2,
                         pointRadius: timeline.map(d => d.nowcast ? 4 : 0),
