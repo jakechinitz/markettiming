@@ -813,6 +813,10 @@ footer {
     background: var(--bg-inset);
 }
 
+.backtest-mode .toggle-item + .toggle-item {
+    margin-top: 0.5rem;
+}
+
 .backtest-mode .call-line:empty {
     display: none;
 }
